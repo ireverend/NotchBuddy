@@ -124,6 +124,7 @@ final class NotchWindowController {
     private var isInFullScreenSpace: Bool = false
     private var isPanelOrderedOut: Bool = true
     private var lastPetTrackTime: TimeInterval = 0
+    private var hotkeyManager: GlobalHotkeyManager?
 
     init(appState: AppState) {
         self.appState = appState
@@ -144,6 +145,7 @@ final class NotchWindowController {
         self.panel.contentView = hostingView
 
         configureHandlers()
+        setupGlobalHotkey()
         repositionPanelToTargetScreen(pointerLocation: NSEvent.mouseLocation)
         installEventMonitors()
         observeSystemChanges()
@@ -180,6 +182,15 @@ final class NotchWindowController {
                 self.panel.makeFirstResponder(nil)
             }
             self.scheduleCollapseIfPointerOutside()
+        }
+
+        appState.ocrManager.onRequestCollapseNotch = { [weak self] in
+            self?.collapseNow()
+        }
+
+        appState.settings.onHotkeySettingChanged = { [weak self] in
+            guard let self else { return }
+            self.hotkeyManager?.setEnabled(self.appState.settings.isGlobalHotkeyEnabled)
         }
 
         hostingView.onCollapsedClick = { [weak self] in
@@ -221,6 +232,27 @@ final class NotchWindowController {
                 self.isExternalFileDragActive = false
                 self.appState.handleIncomingFileDrop(urls)
             }
+        }
+    }
+
+    private func setupGlobalHotkey() {
+        let manager = GlobalHotkeyManager { [weak self] in
+            guard let self else { return }
+            self.toggleNotchFromHotkey()
+        }
+        manager.setEnabled(appState.settings.isGlobalHotkeyEnabled)
+        hotkeyManager = manager
+    }
+
+    private func toggleNotchFromHotkey() {
+        if isPanelOrderedOut {
+            panel.orderFrontRegardless()
+            isPanelOrderedOut = false
+        }
+        if appState.isExpanded {
+            collapseNow()
+        } else {
+            expandImmediately()
         }
     }
 
@@ -359,6 +391,10 @@ final class NotchWindowController {
     }
 
     private func evaluateFullScreenState() {
+        // Never hide or toggle visibility mid-drag while the user is holding a mouse button
+        if NSEvent.pressedMouseButtons != 0 || isExternalFileDragActive || appState.isFileDragTargeted || appState.isOutboundDragging {
+            return
+        }
         let detected = detectFullScreenOnActiveScreen()
         if detected != isInFullScreenSpace {
             isInFullScreenSpace = detected
@@ -404,6 +440,7 @@ final class NotchWindowController {
             let owner = (info[kCGWindowOwnerName as String] as? String) ?? ""
             let name = (info[kCGWindowName as String] as? String) ?? ""
             let ownerPID = (info[kCGWindowOwnerPID as String] as? pid_t) ?? 0
+            let alpha = (info[kCGWindowAlpha as String] as? Double) ?? 1.0
 
             // (a) Check for standard macOS Menubar window at layer 24 (or Control Center status bar at layer 25)
             if layer == mainMenuLayer && (owner == "Window Server" || name == "Menubar" || bounds.minY <= cgScreenRect.minY + 4) {
@@ -418,8 +455,8 @@ final class NotchWindowController {
                 continue
             }
 
-            // Exclude NotchBuddy itself and system desktop/dock chrome
-            if ownerPID == myPID || layer < 0 { continue }
+            // Exclude NotchBuddy, invisible helper/drag windows, and high overlay/drag layers (e.g. kCGDraggingWindowLevel = 500)
+            if ownerPID == myPID || alpha <= 0.05 || layer < 0 || layer >= 20 { continue }
             if owner == "Dock"
                 || owner == "Wallpaper"
                 || owner == "Window Server"
@@ -433,7 +470,7 @@ final class NotchWindowController {
                 continue
             }
 
-            // (b) Check if any on-screen app/video window covers the screen
+            // (b) Check if any normal visible app/video window covers the screen
             let safeTop = appState.geometry.hasPhysicalNotch ? appState.geometry.notchHeight : 0
             if bounds.width >= cgScreenRect.width - 2
                 && bounds.height >= cgScreenRect.height - 40
@@ -442,7 +479,7 @@ final class NotchWindowController {
             }
         }
 
-        // Full-screen if either the menu bar is hidden on this screen OR a full-screen window covers it
+        // Full-screen if either the menu bar is hidden on this screen OR a visible full-screen app/video window covers it
         return !menuBarVisibleOnScreen || hasFullScreenWindow
     }
 
@@ -451,8 +488,9 @@ final class NotchWindowController {
 
         let behavior = appState.settings.fullScreenBehavior
 
-        // Never hide while NotchBuddy's own Settings panel is open so the user can adjust preferences
-        if isInFullScreenSpace && appState.activeOverlay != .settings {
+        // Never hide while Settings is open or while a file drag-and-drop session is in progress
+        let isDraggingFiles = isExternalFileDragActive || appState.isFileDragTargeted || appState.isOutboundDragging
+        if isInFullScreenSpace && appState.activeOverlay != .settings && !isDraggingFiles {
             switch behavior {
             case .hide:
                 hoverExpandWorkItem?.cancel()
@@ -740,6 +778,7 @@ final class NotchWindowController {
 
         panel.ignoresMouseEvents = false
         panel.orderFrontRegardless()
+        isPanelOrderedOut = false
         appState.setExpanded(true)
     }
 

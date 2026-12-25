@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ServiceManagement
 import SwiftUI
 
 enum DisplayMode: String, CaseIterable, Identifiable {
@@ -88,6 +89,7 @@ final class NotchSettings: ObservableObject {
         static let isPetEnabled = "NotchBuddy.isPetEnabled"
         static let isInteractivePet = "NotchBuddy.isInteractivePet"
         static let petColorHex = "NotchBuddy.petColorHex"
+        static let isGlobalHotkeyEnabled = "NotchBuddy.isGlobalHotkeyEnabled"
     }
 
     @Published var hoverDelay: Double {
@@ -142,8 +144,35 @@ final class NotchSettings: ObservableObject {
         }
     }
 
+    @Published var isGlobalHotkeyEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isGlobalHotkeyEnabled, forKey: Keys.isGlobalHotkeyEnabled)
+            onHotkeySettingChanged?()
+        }
+    }
+
+    @Published var launchAtLogin: Bool = false
+
     var onDisplaySettingsChanged: (() -> Void)?
     var onPetSettingsChanged: (() -> Void)?
+    var onHotkeySettingChanged: (() -> Void)?
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            launchAtLogin = (SMAppService.mainApp.status == .enabled)
+        } catch {
+            launchAtLogin = (SMAppService.mainApp.status == .enabled)
+        }
+    }
+
+    func refreshLaunchAtLoginStatus() {
+        launchAtLogin = (SMAppService.mainApp.status == .enabled)
+    }
 
     init() {
         let defaults = UserDefaults.standard
@@ -185,6 +214,14 @@ final class NotchSettings: ObservableObject {
         }
 
         self.petColorHex = defaults.string(forKey: Keys.petColorHex)
+
+        if defaults.object(forKey: Keys.isGlobalHotkeyEnabled) != nil {
+            self.isGlobalHotkeyEnabled = defaults.bool(forKey: Keys.isGlobalHotkeyEnabled)
+        } else {
+            self.isGlobalHotkeyEnabled = true
+        }
+
+        self.launchAtLogin = (SMAppService.mainApp.status == .enabled)
     }
 
     var customColorBinding: Binding<Color> {

@@ -49,8 +49,8 @@ struct NotchGeometry: Equatable {
     var notchHeight: CGFloat = 32
     var hasPhysicalNotch: Bool = false
 
-    static let expandedWidth: CGFloat = 456
-    static let panelWidth: CGFloat = 468
+    static let expandedWidth: CGFloat = 474
+    static let panelWidth: CGFloat = 486
     static let panelHeight: CGFloat = 344
 
     /// Always 0 so the panel sits flush against the very top ceiling (`screen.frame.maxY`).
@@ -104,6 +104,9 @@ final class AppState: ObservableObject {
     let focusTimer: FocusTimerManager
     let cameraManager: CameraMirrorManager
     let hudMonitor: SystemHUDMonitor
+    let studyVeilManager: StudyVeilManager
+    let keepAwakeManager: KeepAwakeManager
+    let ocrManager: QuickOCRManager
 
     var onRequestQuit: (() -> Void)?
     var onTextFocusReleased: (() -> Void)?
@@ -122,6 +125,9 @@ final class AppState: ObservableObject {
         self.focusTimer = FocusTimerManager()
         self.cameraManager = CameraMirrorManager()
         self.hudMonitor = SystemHUDMonitor()
+        self.studyVeilManager = StudyVeilManager()
+        self.keepAwakeManager = KeepAwakeManager()
+        self.ocrManager = QuickOCRManager()
 
         self.statsMonitor.onChargerPluggedIn = { [weak self] in
             self?.petEngine.notifyChargerPluggedIn()
@@ -243,6 +249,8 @@ final class AppState: ObservableObject {
         cameraManager.stop()
         processMemoryMonitor.setActive(false)
         petEngine.setPaused(true)
+        keepAwakeManager.deactivate()
+        studyVeilManager.hide()
     }
 
     func quitApp() {

@@ -80,6 +80,59 @@ struct SettingsView: View {
                         )
                     }
 
+                    // Launch at Login (SMAppService.mainApp)
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Launch at Login")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.85))
+                            Text("Start NotchBuddy automatically when you sign in")
+                                .font(.system(size: 9))
+                                .foregroundStyle(Color.white.opacity(0.45))
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Toggle(
+                            "",
+                            isOn: Binding(
+                                get: { settings.launchAtLogin },
+                                set: { settings.setLaunchAtLogin($0) }
+                            )
+                        )
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .tint(.cyan)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5.5)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.05)))
+                    .onAppear {
+                        settings.refreshLaunchAtLoginStatus()
+                    }
+
+                    // Global Hotkey (Option + Space)
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Global Hotkey (⌥ Space)")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.85))
+                            Text("Toggle NotchBuddy open/closed from any app")
+                                .font(.system(size: 9))
+                                .foregroundStyle(Color.white.opacity(0.45))
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $settings.isGlobalHotkeyEnabled)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            .tint(.cyan)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5.5)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.05)))
+
                     // Interactive Pet Toggle
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 1) {

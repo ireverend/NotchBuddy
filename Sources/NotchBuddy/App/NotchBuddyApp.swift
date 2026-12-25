@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Ensure only a single instance of NotchBuddy runs at a time
         let currentPID = ProcessInfo.processInfo.processIdentifier
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.notchbuddy.app"
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.ireverend.NotchBuddy"
         for running in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) where running.processIdentifier != currentPID {
             running.terminate()
         }

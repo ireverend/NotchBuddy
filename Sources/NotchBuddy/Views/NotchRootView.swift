@@ -4,12 +4,14 @@ struct NotchRootView: View {
     @ObservedObject var appState: AppState
     @ObservedObject var hudMonitor: SystemHUDMonitor
     @ObservedObject var focusTimer: FocusTimerManager
+    @ObservedObject var ocrManager: QuickOCRManager
     @ObservedObject var settings: NotchSettings
 
     init(appState: AppState) {
         self.appState = appState
         self.hudMonitor = appState.hudMonitor
         self.focusTimer = appState.focusTimer
+        self.ocrManager = appState.ocrManager
         self.settings = appState.settings
     }
 
@@ -22,7 +24,7 @@ struct NotchRootView: View {
     }
 
     private var hasLiveActivityBadge: Bool {
-        focusTimer.isSessionActive || appState.chargingBanner != nil
+        focusTimer.isSessionActive || appState.chargingBanner != nil || ocrManager.toastMessage != nil
     }
 
     private var collapsedWidth: CGFloat {
@@ -106,7 +108,8 @@ struct NotchRootView: View {
                         appState: appState,
                         petEngine: appState.petEngine,
                         settings: settings,
-                        focusTimer: focusTimer
+                        focusTimer: focusTimer,
+                        ocrManager: ocrManager
                     )
                     .transition(.opacity)
                 }
@@ -189,6 +192,7 @@ private struct CollapsedNotchBarView: View {
     @ObservedObject var petEngine: PetStateEngine
     @ObservedObject var settings: NotchSettings
     @ObservedObject var focusTimer: FocusTimerManager
+    @ObservedObject var ocrManager: QuickOCRManager
 
     var body: some View {
         VStack(spacing: 0) {
@@ -215,7 +219,13 @@ private struct CollapsedNotchBarView: View {
                 }
 
                 HStack(spacing: 6) {
-                    if let charging = appState.chargingBanner {
+                    if let ocrToast = ocrManager.toastMessage {
+                        LiveActivityBadge(
+                            icon: ocrToast == "Text Copied" ? "checkmark.circle.fill" : "text.viewfinder",
+                            text: ocrToast,
+                            tint: ocrToast == "Text Copied" ? .green : .orange
+                        )
+                    } else if let charging = appState.chargingBanner {
                         LiveActivityBadge(
                             icon: charging.isPluggedIn ? "bolt.fill" : "battery.50",
                             text: charging.isPluggedIn ? "\(charging.batteryPercent)%" : "Battery",
@@ -240,7 +250,7 @@ private struct CollapsedNotchBarView: View {
     }
 
     private var effectivePetOffset: CGFloat {
-        let hasLeft = appState.chargingBanner != nil
+        let hasLeft = appState.chargingBanner != nil || ocrManager.toastMessage != nil
         let hasRight = focusTimer.isSessionActive
         if hasLeft && hasRight {
             return petEngine.walkOffset * 0.35
@@ -286,6 +296,9 @@ private struct ExpandedNotchContentView: View {
     @ObservedObject var clipboardManager: ClipboardManager
     @ObservedObject var notesManager: NotesManager
     @ObservedObject var focusTimer: FocusTimerManager
+    @ObservedObject var studyVeilManager: StudyVeilManager
+    @ObservedObject var keepAwakeManager: KeepAwakeManager
+    @ObservedObject var ocrManager: QuickOCRManager
 
     init(appState: AppState) {
         self.appState = appState
@@ -295,6 +308,9 @@ private struct ExpandedNotchContentView: View {
         self.clipboardManager = appState.clipboardManager
         self.notesManager = appState.notesManager
         self.focusTimer = appState.focusTimer
+        self.studyVeilManager = appState.studyVeilManager
+        self.keepAwakeManager = appState.keepAwakeManager
+        self.ocrManager = appState.ocrManager
     }
 
     private var topClearance: CGFloat {
@@ -349,14 +365,14 @@ private struct ExpandedNotchContentView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             Button {
                 appState.setOverlay(.none)
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                     appState.isPetPickerVisible.toggle()
                 }
             } label: {
-                HStack(spacing: 3) {
+                HStack(spacing: 2.5) {
                     if settings.isPetEnabled {
                         PetArtView(
                             pet: petEngine.selectedPet,
@@ -368,25 +384,19 @@ private struct ExpandedNotchContentView: View {
                             eyeLookX: 0,
                             eyeLookY: 0,
                             reaction: petEngine.reaction,
-                            scale: 0.56,
+                            scale: 0.50,
                             showStatusBadge: false
                         )
-                        Text(petEngine.selectedPet.displayName)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
                     } else {
                         Image(systemName: "pawprint.slash")
                             .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.6))
-                        Text("Off")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.7))
                     }
                     Image(systemName: appState.isPetPickerVisible ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 7.5, weight: .bold))
+                        .font(.system(size: 7, weight: .bold))
                         .foregroundStyle(Color.white.opacity(0.5))
                 }
-                .padding(.horizontal, 7)
+                .padding(.horizontal, 6)
                 .padding(.vertical, 3.5)
                 .background(
                     Capsule()
@@ -403,6 +413,36 @@ private struct ExpandedNotchContentView: View {
                 isRAMOpen: appState.activeOverlay == .ramInspector,
                 onTapRAM: { appState.toggleOverlay(.ramInspector) }
             )
+
+            // Study Veil (Answer Blocker)
+            HeaderIconButton(
+                systemName: "eye.slash.fill",
+                isActive: studyVeilManager.isVisible,
+                activeTint: Color(red: 0.65, green: 0.55, blue: 1.0),
+                helpText: "Toggle Study Veil (Answer Blocker)"
+            ) {
+                studyVeilManager.toggle()
+            }
+
+            // Keep Awake (Caffeine)
+            HeaderIconButton(
+                systemName: "cup.and.saucer.fill",
+                isActive: keepAwakeManager.isActive,
+                activeTint: .orange,
+                helpText: keepAwakeManager.isActive ? "Keep Awake: ON (click to allow display sleep)" : "Keep Awake (Prevent Display Sleep)"
+            ) {
+                keepAwakeManager.toggle()
+            }
+
+            // Quick OCR (Screen Text Grabber)
+            HeaderIconButton(
+                systemName: "text.viewfinder",
+                isActive: ocrManager.isCapturing,
+                activeTint: .cyan,
+                helpText: "Quick OCR — Grab Text from Screen"
+            ) {
+                ocrManager.startInteractiveCapture()
+            }
 
             HeaderIconButton(
                 systemName: "video.fill",
