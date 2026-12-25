@@ -22,11 +22,33 @@ struct StudyVeilView: View {
             if manager.isHovering {
                 miniToolbar
                     .padding(.top, 7)
-                    .padding(.horizontal, 10)
+                    .padding(.leading, 10)
+                    .padding(.trailing, 38)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            // Subtle corner resize hint when hovering
+            // Dedicated top-right Move / Drag Handle (always subtly accessible, brightens on hover)
+            VStack {
+                HStack {
+                    Spacer()
+                    VeilMoveHandle(
+                        isLightSurface: manager.style == .white,
+                        isVeilHovering: manager.isHovering,
+                        onDragMove: { origin in
+                            manager.movePanel(to: origin)
+                        },
+                        onDragEnd: {
+                            manager.finishInteractiveMove()
+                        }
+                    )
+                    .frame(width: 24, height: 24)
+                    .padding(.top, 7)
+                    .padding(.trailing, 7)
+                }
+                Spacer()
+            }
+
+            // Subtle bottom-right corner resize hint when hovering
             if manager.isHovering {
                 VStack {
                     Spacer()
@@ -68,12 +90,23 @@ struct StudyVeilView: View {
 
         case .blur:
             ZStack {
-                VisualEffectBlurView(material: .fullScreenUI, blendingMode: .behindWindow)
-                    .opacity(manager.isPeeking ? 0.05 : min(1.0, max(0.35, manager.opacity)))
-                Color.black
-                    .opacity(manager.isPeeking ? 0.03 : max(0.0, (manager.opacity - 0.55) * 0.75))
+                if let mosaic = manager.mosaicImage {
+                    Image(decorative: mosaic, scale: 1.0)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .opacity(manager.isPeeking ? 0.06 : 1.0)
+                } else {
+                    // Graceful fallback when Screen Recording permission is unavailable:
+                    // frosted glass + subtle pixel-grid mosaic pattern scaled by the slider.
+                    ZStack {
+                        VisualEffectBlurView(material: .fullScreenUI, blendingMode: .behindWindow)
+                        PixelGridFallbackOverlay(blockSize: manager.pixelBlockSize)
+                    }
+                    .opacity(manager.isPeeking ? 0.06 : 1.0)
+                }
             }
-            .animation(.easeInOut(duration: 0.14), value: effectiveOpacity)
+            .animation(.easeInOut(duration: 0.14), value: manager.isPeeking)
         }
     }
 
@@ -110,12 +143,16 @@ struct StudyVeilView: View {
             .padding(2)
             .background(Capsule().fill(Color.white.opacity(0.10)))
 
-            // Opacity / Blur intensity slider
+            // Opacity (Black/White) or Pixel Block Size (6px–40px in Blur mode) slider
             Slider(value: $manager.opacity, in: 0.20...1.0, step: 0.02)
                 .controlSize(.mini)
                 .tint(.white)
                 .frame(width: 72)
-                .help("Adjust Opacity / Blur Intensity")
+                .help(
+                    manager.style == .blur
+                        ? "Mosaic Pixel Size (\(Int(manager.pixelBlockSize))px)"
+                        : "Adjust Opacity"
+                )
 
             // Press-and-hold Quick Peek button
             PeekHoldButton(isPeeking: $manager.isPeeking)
@@ -146,7 +183,35 @@ struct StudyVeilView: View {
     }
 }
 
-/// Native NSVisualEffectView wrapper for frosted-glass Blur mode.
+/// Subtle pixel-grid checkerboard overlay rendered over `NSVisualEffectView` when Screen Recording permission is unavailable.
+private struct PixelGridFallbackOverlay: View {
+    let blockSize: CGFloat
+
+    var body: some View {
+        Canvas(opaque: false, rendersAsynchronously: false) { ctx, size in
+            let step = max(6.0, min(40.0, blockSize))
+            let cols = Int(ceil(size.width / step))
+            let rows = Int(ceil(size.height / step))
+
+            for row in 0..<rows {
+                for col in 0..<cols {
+                    let isAlt = (row + col).isMultiple(of: 2)
+                    let cellRect = CGRect(
+                        x: CGFloat(col) * step,
+                        y: CGFloat(row) * step,
+                        width: step,
+                        height: step
+                    )
+                    let tint = isAlt ? Color.black.opacity(0.20) : Color.white.opacity(0.06)
+                    ctx.fill(Path(cellRect), with: .color(tint))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Native NSVisualEffectView wrapper for frosted-glass fallback mode.
 struct VisualEffectBlurView: NSViewRepresentable {
     let material: NSVisualEffectView.Material
     let blendingMode: NSVisualEffectView.BlendingMode
@@ -164,6 +229,173 @@ struct VisualEffectBlurView: NSViewRepresentable {
         nsView.material = material
         nsView.blendingMode = blendingMode
         nsView.state = .active
+    }
+}
+
+/// Dedicated top-right Move / Drag Handle with native open-hand / closed-hand cursors
+/// and smooth direct `NSPanel` origin tracking.
+struct VeilMoveHandle: NSViewRepresentable {
+    let isLightSurface: Bool
+    let isVeilHovering: Bool
+    let onDragMove: (NSPoint) -> Void
+    let onDragEnd: () -> Void
+
+    func makeNSView(context: Context) -> VeilMoveHandleNSView {
+        let view = VeilMoveHandleNSView()
+        view.onDragMove = onDragMove
+        view.onDragEnd = onDragEnd
+        view.updateAppearance(isLightSurface: isLightSurface, isVeilHovering: isVeilHovering)
+        return view
+    }
+
+    func updateNSView(_ nsView: VeilMoveHandleNSView, context: Context) {
+        nsView.onDragMove = onDragMove
+        nsView.onDragEnd = onDragEnd
+        nsView.updateAppearance(isLightSurface: isLightSurface, isVeilHovering: isVeilHovering)
+    }
+}
+
+final class VeilMoveHandleNSView: NSView {
+    var onDragMove: ((NSPoint) -> Void)?
+    var onDragEnd: (() -> Void)?
+
+    private let iconView = NSImageView()
+    private var trackingAreaRef: NSTrackingArea?
+    private var isHandleHovered: Bool = false
+    private var isDragging: Bool = false
+    private var isLightSurface: Bool = false
+    private var isVeilHovering: Bool = false
+
+    private var dragStartMouseScreen: NSPoint = .zero
+    private var dragStartWindowOrigin: NSPoint = .zero
+
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.borderWidth = 0.75
+
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        if let sym = NSImage(
+            systemSymbolName: "arrow.up.and.down.and.arrow.left.and.right",
+            accessibilityDescription: "Move Study Veil"
+        ) {
+            let cfg = NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
+            iconView.image = sym.withSymbolConfiguration(cfg)
+        }
+        addSubview(iconView)
+
+        NSLayoutConstraint.activate([
+            iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: 13),
+            iconView.heightAnchor.constraint(equalToConstant: 13)
+        ])
+
+        toolTip = "Drag to move Study Veil"
+        applyStyle()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func updateAppearance(isLightSurface: Bool, isVeilHovering: Bool) {
+        self.isLightSurface = isLightSurface
+        self.isVeilHovering = isVeilHovering
+        applyStyle()
+    }
+
+    private func applyStyle() {
+        if isLightSurface {
+            let bgAlpha: CGFloat = isDragging ? 0.24 : (isHandleHovered ? 0.16 : (isVeilHovering ? 0.10 : 0.06))
+            let iconAlpha: CGFloat = isDragging ? 0.95 : (isHandleHovered ? 0.85 : (isVeilHovering ? 0.60 : 0.35))
+            layer?.backgroundColor = NSColor.black.withAlphaComponent(bgAlpha).cgColor
+            layer?.borderColor = NSColor.black.withAlphaComponent(isHandleHovered || isDragging ? 0.22 : 0.10).cgColor
+            iconView.contentTintColor = NSColor.black.withAlphaComponent(iconAlpha)
+        } else {
+            let bgAlpha: CGFloat = isDragging ? 0.88 : (isHandleHovered ? 0.78 : (isVeilHovering ? 0.62 : 0.36))
+            let iconAlpha: CGFloat = isDragging ? 1.0 : (isHandleHovered ? 0.95 : (isVeilHovering ? 0.78 : 0.45))
+            layer?.backgroundColor = NSColor.black.withAlphaComponent(bgAlpha).cgColor
+            layer?.borderColor = NSColor.white.withAlphaComponent(isHandleHovered || isDragging ? 0.32 : 0.14).cgColor
+            iconView.contentTintColor = NSColor.white.withAlphaComponent(iconAlpha)
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .cursorUpdate],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: isDragging ? .closedHand : .openHand)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        (isDragging ? NSCursor.closedHand : NSCursor.openHand).set()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHandleHovered = true
+        applyStyle()
+        NSCursor.openHand.set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHandleHovered = false
+        applyStyle()
+        if !isDragging {
+            NSCursor.arrow.set()
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        isDragging = true
+        dragStartMouseScreen = NSEvent.mouseLocation
+        dragStartWindowOrigin = window.frame.origin
+        applyStyle()
+        NSCursor.closedHand.push()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isDragging else { return }
+        let current = NSEvent.mouseLocation
+        let dx = current.x - dragStartMouseScreen.x
+        let dy = current.y - dragStartMouseScreen.y
+        let newOrigin = NSPoint(
+            x: round(dragStartWindowOrigin.x + dx),
+            y: round(dragStartWindowOrigin.y + dy)
+        )
+        onDragMove?(newOrigin)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard isDragging else { return }
+        isDragging = false
+        NSCursor.pop()
+        applyStyle()
+        if isHandleHovered {
+            NSCursor.openHand.set()
+        } else {
+            NSCursor.arrow.set()
+        }
+        onDragEnd?()
     }
 }
 
@@ -200,6 +432,7 @@ final class PeekHoldButtonNSView: NSView {
     private let label = NSTextField(labelWithString: "Peek")
 
     override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
