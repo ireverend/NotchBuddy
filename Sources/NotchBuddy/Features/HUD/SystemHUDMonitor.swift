@@ -69,6 +69,9 @@ private final class BrightnessBridge: @unchecked Sendable {
 final class SystemHUDMonitor: ObservableObject {
     @Published private(set) var activeEvent: SystemHUDEvent?
 
+    /// Fires with `true` when system output volume increases, `false` when it decreases or is muted.
+    var onVolumeDirectionChanged: ((Bool) -> Void)?
+
     private let brightnessBridge = BrightnessBridge()
     private var currentDeviceID: AudioDeviceID = kAudioObjectUnknown
     private var lastVolume: Float = -1
@@ -200,9 +203,14 @@ final class SystemHUDMonitor: ObservableObject {
         guard !isPaused, currentDeviceID != kAudioObjectUnknown else { return }
         let (vol, muted) = readVolumeAndMute(deviceID: currentDeviceID)
         if abs(vol - lastVolume) >= 0.005 || muted != lastMuted {
+            let previousEffective: Float = lastMuted ? 0 : lastVolume
+            let newEffective: Float = muted ? 0 : vol
+            let increased = !muted && (newEffective > previousEffective)
+
             lastVolume = vol
             lastMuted = muted
-            presentHUD(SystemHUDEvent(kind: .volume, value: muted ? 0 : vol, isMuted: muted))
+            onVolumeDirectionChanged?(increased)
+            presentHUD(SystemHUDEvent(kind: .volume, value: newEffective, isMuted: muted))
         }
     }
 

@@ -100,7 +100,7 @@ final class MediaManager: ObservableObject {
     @Published private(set) var nowPlaying = NowPlayingInfo()
 
     private let bridge = MediaRemoteBridge()
-    private let queryQueue = DispatchQueue(label: "com.notchbuddy.media", qos: .utility)
+    private let queryQueue = DispatchQueue(label: "com.ireverend.notchbuddy.media", qos: .utility)
     private var pollTimer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var isExpanded = false

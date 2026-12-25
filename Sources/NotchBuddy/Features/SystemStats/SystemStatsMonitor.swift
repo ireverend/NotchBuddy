@@ -13,9 +13,11 @@ final class SystemStatsMonitor: ObservableObject {
     @Published private(set) var isPluggedIn: Bool = false
 
     var onChargerPluggedIn: (() -> Void)?
+    var onChargerDisconnected: (() -> Void)?
     var onPowerStateChanged: ((Bool, Int) -> Void)?
 
     private var timer: Timer?
+    private var powerRunLoopSource: CFRunLoopSource?
     private var previousCPUCounts: (active: UInt64, idle: UInt64)?
     private var lastKnownPluggedState: Bool?
 
@@ -23,10 +25,35 @@ final class SystemStatsMonitor: ObservableObject {
         ramTotalGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824.0
         updateStats()
         startPolling()
+        installPowerSourceObserver()
     }
 
     deinit {
         timer?.invalidate()
+    }
+
+    func teardown() {
+        timer?.invalidate()
+        timer = nil
+        if let source = powerRunLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .defaultMode)
+            powerRunLoopSource = nil
+        }
+    }
+
+    private func installPowerSourceObserver() {
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        guard let source = IOPSNotificationCreateRunLoopSource({ ctx in
+            guard let ctx else { return }
+            let monitor = Unmanaged<SystemStatsMonitor>.fromOpaque(ctx).takeUnretainedValue()
+            Task { @MainActor in
+                monitor.readBatteryState()
+            }
+        }, context)?.takeRetainedValue() else {
+            return
+        }
+        powerRunLoopSource = source
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)
     }
 
     private func startPolling() {
@@ -156,6 +183,8 @@ final class SystemStatsMonitor: ObservableObject {
             if let previousPlugged = lastKnownPluggedState, previousPlugged != plugged {
                 if plugged {
                     onChargerPluggedIn?()
+                } else {
+                    onChargerDisconnected?()
                 }
                 onPowerStateChanged?(plugged, batteryPercent)
             }

@@ -26,6 +26,8 @@ final class ClipboardManager: ObservableObject {
     @Published private(set) var items: [ClipboardItem] = []
     @Published private(set) var recentlyCopiedID: UUID?
 
+    var onCopyDetected: (() -> Void)?
+
     private let maxItems = 10
     private var lastChangeCount: Int
     private var timer: Timer?
@@ -101,6 +103,7 @@ final class ClipboardManager: ObservableObject {
 
         guard let text = pasteboard.string(forType: .string) else { return }
         recordSnippet(text)
+        onCopyDetected?()
     }
 
     private func recordSnippet(_ rawText: String) {

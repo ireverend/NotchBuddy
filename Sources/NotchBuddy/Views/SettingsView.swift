@@ -177,28 +177,47 @@ struct SettingsView: View {
                     .padding(.vertical, 5.5)
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.05)))
 
-                    // Pet Selector (5 Pets + Off)
+                    // Pet Selector (10 Pixel Art Pets + None)
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Notch Pet")
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.75))
 
-                        HStack(spacing: 4) {
+                        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 4)
+                        LazyVGrid(columns: columns, spacing: 4) {
                             ForEach(PetType.allCases) { pet in
                                 let isSelected = settings.isPetEnabled && petEngine.selectedPet == pet
                                 Button {
                                     settings.isPetEnabled = true
                                     petEngine.selectedPet = pet
                                 } label: {
-                                    Text(pet.displayName)
-                                        .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
-                                        .foregroundStyle(isSelected ? .black : Color.white.opacity(0.78))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 4.5)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                .fill(isSelected ? Color.white : Color.white.opacity(0.08))
+                                    HStack(spacing: 2) {
+                                        PetArtView(
+                                            pet: pet,
+                                            customColorHex: settings.petColorHex,
+                                            activity: .idle,
+                                            isBlinking: false,
+                                            accentPhase: false,
+                                            facingRight: true,
+                                            eyeLookX: 0,
+                                            eyeLookY: 0,
+                                            reaction: .none,
+                                            scale: 0.56,
+                                            showStatusBadge: false
                                         )
+                                        Text(pet.displayName)
+                                            .font(.system(size: 9, weight: isSelected ? .bold : .medium))
+                                            .foregroundStyle(isSelected ? .black : Color.white.opacity(0.82))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.78)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 4)
+                                    .padding(.horizontal, 3)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .fill(isSelected ? Color.white : Color.white.opacity(0.08))
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -206,15 +225,19 @@ struct SettingsView: View {
                             Button {
                                 settings.isPetEnabled = false
                             } label: {
-                                Text("Off")
-                                    .font(.system(size: 9.5, weight: !settings.isPetEnabled ? .bold : .medium))
-                                    .foregroundStyle(!settings.isPetEnabled ? .black : Color.white.opacity(0.65))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 4.5)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .fill(!settings.isPetEnabled ? Color.red.opacity(0.85) : Color.white.opacity(0.08))
-                                    )
+                                HStack(spacing: 3) {
+                                    Image(systemName: "pawprint.slash")
+                                        .font(.system(size: 8.5, weight: .semibold))
+                                    Text("None")
+                                        .font(.system(size: 9, weight: !settings.isPetEnabled ? .bold : .medium))
+                                }
+                                .foregroundStyle(!settings.isPetEnabled ? .black : Color.white.opacity(0.68))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(!settings.isPetEnabled ? Color.red.opacity(0.85) : Color.white.opacity(0.08))
+                                )
                             }
                             .buttonStyle(.plain)
                         }

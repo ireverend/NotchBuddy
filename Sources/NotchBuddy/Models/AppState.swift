@@ -62,14 +62,14 @@ struct NotchGeometry: Equatable {
     }
 
     var collapsedChinHeight: CGFloat {
-        28
+        34
     }
 
     var collapsedTotalHeight: CGFloat {
         if hasPhysicalNotch {
             return notchHeight + collapsedChinHeight
         }
-        return 34
+        return 38
     }
 }
 
@@ -86,7 +86,13 @@ final class AppState: ObservableObject {
     @Published var activeOverlay: NotchOverlay = .none
     @Published var isPetPickerVisible: Bool = false
     @Published var isFileDragTargeted: Bool = false
-    @Published var isOutboundDragging: Bool = false
+    @Published var isOutboundDragging: Bool = false {
+        didSet {
+            if !oldValue && isOutboundDragging {
+                petEngine.notifyDragFileOut()
+            }
+        }
+    }
     @Published var isTextInputFocused: Bool = false
     @Published var isHiddenForFullScreen: Bool = false
     @Published var isFullScreenCollapsedOnly: Bool = false
@@ -108,6 +114,7 @@ final class AppState: ObservableObject {
     let keepAwakeManager: KeepAwakeManager
     let ocrManager: QuickOCRManager
     let ocrMenuBarController: OCRMenuBarController
+    let systemEventMonitor: PetSystemEventMonitor
 
     var onRequestQuit: (() -> Void)?
     var onTextFocusReleased: (() -> Void)?
@@ -131,9 +138,42 @@ final class AppState: ObservableObject {
         let ocrManager = QuickOCRManager()
         self.ocrManager = ocrManager
         self.ocrMenuBarController = OCRMenuBarController(ocrManager: ocrManager, settings: self.settings)
+        self.systemEventMonitor = PetSystemEventMonitor()
 
         self.ocrManager.onTextCopied = { [weak self] text in
             self?.clipboardManager.recordCopiedText(text)
+        }
+
+        self.ocrManager.onOCRStarted = { [weak self] in
+            self?.petEngine.notifyOCRStarted()
+        }
+
+        self.ocrManager.onOCRFinished = { [weak self] didCopy in
+            self?.petEngine.notifyOCRFinished(didCopyText: didCopy)
+        }
+
+        self.clipboardManager.onCopyDetected = { [weak self] in
+            self?.petEngine.notifyCopy()
+        }
+
+        self.hudMonitor.onVolumeDirectionChanged = { [weak self] increased in
+            self?.petEngine.notifyVolumeChanged(increased: increased)
+        }
+
+        self.systemEventMonitor.onPasteDetected = { [weak self] in
+            self?.petEngine.notifyPaste()
+        }
+
+        self.systemEventMonitor.onScreenshotDetected = { [weak self] in
+            self?.petEngine.notifyScreenshot()
+        }
+
+        self.systemEventMonitor.onDeviceWake = { [weak self] in
+            self?.petEngine.notifyDeviceWake()
+        }
+
+        self.systemEventMonitor.onDeviceSleep = { [weak self] in
+            self?.petEngine.notifyDeviceSleep()
         }
 
         self.settings.onOCRMenuBarSettingChanged = { [weak self] in
@@ -142,6 +182,10 @@ final class AppState: ObservableObject {
 
         self.statsMonitor.onChargerPluggedIn = { [weak self] in
             self?.petEngine.notifyChargerPluggedIn()
+        }
+
+        self.statsMonitor.onChargerDisconnected = { [weak self] in
+            self?.petEngine.notifyChargerDisconnected()
         }
 
         self.statsMonitor.onPowerStateChanged = { [weak self] isPluggedIn, percent in
@@ -237,7 +281,7 @@ final class AppState: ObservableObject {
         setOverlay(.none)
         activeTab = .shelf
         isFileDragTargeted = false
-        petEngine.triggerReaction(.happy, duration: 1.5)
+        petEngine.notifyDragFileIn()
     }
 
     func showChargingBanner(isPluggedIn: Bool, batteryPercent: Int) {
@@ -263,6 +307,8 @@ final class AppState: ObservableObject {
         keepAwakeManager.deactivate()
         studyVeilManager.hide()
         ocrMenuBarController.teardown()
+        systemEventMonitor.teardown()
+        statsMonitor.teardown()
     }
 
     func quitApp() {

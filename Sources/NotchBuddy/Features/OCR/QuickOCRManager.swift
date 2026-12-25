@@ -23,6 +23,9 @@ final class QuickOCRManager: ObservableObject {
     var onTextCopied: ((String) -> Void)?
     /// Called whenever OCR feedback changes (used by the menu bar status item to flash a checkmark / "Copied" badge).
     var onFeedbackChanged: ((QuickOCRFeedback) -> Void)?
+    /// Called when interactive OCR starts / finishes so the notch pet can pull out detective spectacles.
+    var onOCRStarted: (() -> Void)?
+    var onOCRFinished: ((Bool) -> Void)?
 
     private let workQueue = DispatchQueue(label: "com.ireverend.notchbuddy.ocr", qos: .userInitiated)
     private var toastResetWorkItem: DispatchWorkItem?
@@ -34,6 +37,7 @@ final class QuickOCRManager: ObservableObject {
     func startInteractiveCapture() {
         guard !isCapturing else { return }
         isCapturing = true
+        onOCRStarted?()
         let didCollapseNotch = onRequestCollapseNotch?() ?? false
 
         if didCollapseNotch {
@@ -78,6 +82,7 @@ final class QuickOCRManager: ObservableObject {
             } catch {
                 Task { @MainActor [weak self] in
                     self?.finishWithToast("Capture failed", feedback: .failed)
+                    self?.onOCRFinished?(false)
                 }
                 return
             }
@@ -87,6 +92,7 @@ final class QuickOCRManager: ObservableObject {
                   FileManager.default.fileExists(atPath: tempURL.path) else {
                 Task { @MainActor [weak self] in
                     self?.isCapturing = false
+                    self?.onOCRFinished?(false)
                 }
                 return
             }
@@ -99,8 +105,10 @@ final class QuickOCRManager: ObservableObject {
                     self.lastExtractedText = text
                     self.writeToClipboard(text)
                     self.finishWithToast("Text Copied", feedback: .copied)
+                    self.onOCRFinished?(true)
                 } else {
                     self.finishWithToast("No Text Found", feedback: .noText)
+                    self.onOCRFinished?(false)
                 }
             }
         }

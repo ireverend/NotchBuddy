@@ -208,11 +208,12 @@ private struct CollapsedNotchBarView: View {
                         activity: petEngine.activity,
                         isBlinking: petEngine.isBlinking,
                         accentPhase: petEngine.accentPhase,
+                        animStep: petEngine.animStep,
                         facingRight: petEngine.facingRight,
                         eyeLookX: petEngine.eyeLookX,
                         eyeLookY: petEngine.eyeLookY,
                         reaction: petEngine.reaction,
-                        scale: 0.84,
+                        scale: 1.0,
                         showStatusBadge: true
                     )
                     .offset(x: effectivePetOffset)
@@ -380,11 +381,12 @@ private struct ExpandedNotchContentView: View {
                             activity: .idle,
                             isBlinking: petEngine.isBlinking,
                             accentPhase: petEngine.accentPhase,
+                            animStep: petEngine.animStep,
                             facingRight: true,
                             eyeLookX: 0,
                             eyeLookY: 0,
                             reaction: petEngine.reaction,
-                            scale: 0.50,
+                            scale: 0.56,
                             showStatusBadge: false
                         )
                     } else {
@@ -473,8 +475,10 @@ private struct ExpandedNotchContentView: View {
         }
     }
 
+    @ViewBuilder
     private var petPickerStrip: some View {
-        HStack(spacing: 4) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
+        LazyVGrid(columns: columns, spacing: 4) {
             ForEach(PetType.allCases) { pet in
                 let isSelected = settings.isPetEnabled && petEngine.selectedPet == pet
                 Button {
@@ -484,7 +488,7 @@ private struct ExpandedNotchContentView: View {
                         appState.isPetPickerVisible = false
                     }
                 } label: {
-                    HStack(spacing: 2) {
+                    HStack(spacing: 1.5) {
                         PetArtView(
                             pet: pet,
                             customColorHex: settings.petColorHex,
@@ -495,23 +499,25 @@ private struct ExpandedNotchContentView: View {
                             eyeLookX: 0,
                             eyeLookY: 0,
                             reaction: isSelected ? .happy : .none,
-                            scale: 0.44,
+                            scale: 0.52,
                             showStatusBadge: false
                         )
-                        Text(pet.displayName)
-                            .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
+                        Text(pet.shortName)
+                            .font(.system(size: 8.5, weight: isSelected ? .bold : .medium))
                             .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.85))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 3.5)
+                    .padding(.horizontal, 2)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                             .fill(isSelected ? pet.accentColor : Color.white.opacity(0.08))
                     )
                 }
                 .buttonStyle(.plain)
+                .help(pet.displayName)
             }
 
             Button {
@@ -520,13 +526,13 @@ private struct ExpandedNotchContentView: View {
                     appState.isPetPickerVisible = false
                 }
             } label: {
-                Text("Off")
-                    .font(.system(size: 9.5, weight: !settings.isPetEnabled ? .bold : .medium))
+                Text("None")
+                    .font(.system(size: 9, weight: !settings.isPetEnabled ? .bold : .medium))
                     .foregroundStyle(!settings.isPetEnabled ? .black : Color.white.opacity(0.65))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 5.5)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                             .fill(!settings.isPetEnabled ? Color.red.opacity(0.85) : Color.white.opacity(0.08))
                     )
             }

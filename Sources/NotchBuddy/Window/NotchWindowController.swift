@@ -214,6 +214,9 @@ final class NotchWindowController {
             Task { @MainActor [weak self] in
                 guard let self, !self.appState.isHiddenForFullScreen, !self.appState.isFullScreenCollapsedOnly else { return }
                 self.hoverCollapseWorkItem?.cancel()
+                if !self.isExternalFileDragActive {
+                    self.appState.petEngine.notifyDragFileIn()
+                }
                 self.isExternalFileDragActive = true
                 self.appState.setOverlay(.none)
                 self.appState.activeTab = .shelf
@@ -704,6 +707,9 @@ final class NotchWindowController {
 
         if dragTriggerRect.contains(point) {
             hoverCollapseWorkItem?.cancel()
+            if !isExternalFileDragActive {
+                appState.petEngine.notifyDragFileIn()
+            }
             isExternalFileDragActive = true
             appState.setOverlay(.none)
             appState.activeTab = .shelf

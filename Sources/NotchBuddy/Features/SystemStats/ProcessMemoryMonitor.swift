@@ -113,7 +113,7 @@ final class ProcessMemoryMonitor: ObservableObject {
     @Published private(set) var topApps: [AppMemoryUsage] = []
     @Published private(set) var isScanning: Bool = false
 
-    private let scanQueue = DispatchQueue(label: "com.notchbuddy.ramscan", qos: .utility)
+    private let scanQueue = DispatchQueue(label: "com.ireverend.notchbuddy.ramscan", qos: .utility)
     private var refreshTimer: Timer?
     private var isActive = false
 

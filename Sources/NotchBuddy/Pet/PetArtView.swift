@@ -6,6 +6,7 @@ struct PetArtView: View {
     let activity: PetActivity
     let isBlinking: Bool
     let accentPhase: Bool
+    var animStep: Int = 0
     let facingRight: Bool
     let eyeLookX: CGFloat
     let eyeLookY: CGFloat
@@ -13,835 +14,577 @@ struct PetArtView: View {
     var scale: CGFloat = 1.0
     var showStatusBadge: Bool = true
 
-    private var isHappy: Bool {
-        reaction == .happy || reaction == .charging || activity == .playing || activity == .pouncing
-    }
-
-    private var isSleepy: Bool {
-        activity == .sleeping
-    }
-
-    private var isDizzy: Bool {
-        activity == .bonked
-    }
-
-    private var isActiveMoving: Bool {
-        activity == .walking || activity == .sprinting || activity == .chasing
-    }
-
-    private var primaryColor: Color {
-        if let hex = customColorHex, !hex.isEmpty {
-            return Color(hexString: hex)
+    private var spritePose: PetSpritePose {
+        switch reaction {
+        case .sleep:
+            return .sleep
+        case .wake:
+            return (animStep % 3 == 0) ? .stretch : .idleB
+        case .copy:
+            return accentPhase ? .jump : .action
+        case .paste:
+            return .jump
+        case .screenshot:
+            return .duck
+        case .ocr:
+            return accentPhase ? .idleA : .idleB
+        case .dragFileIn:
+            return accentPhase ? .jump : .walkA
+        case .dragFileOut:
+            return .action
+        case .powerConnected:
+            return accentPhase ? .jump : .action
+        case .powerDisconnected:
+            return accentPhase ? .idleB : .duck
+        case .volumeUp:
+            return accentPhase ? .jump : .idleB
+        case .volumeDown:
+            return .duck
+        case .happy:
+            return accentPhase ? .jump : .action
+        case .none:
+            break
         }
-        switch pet {
-        case .cat: return Color(red: 1.0, green: 0.68, blue: 0.34)
-        case .dog: return Color(red: 0.93, green: 0.69, blue: 0.34)
-        case .fish: return Color(red: 1.0, green: 0.48, blue: 0.24)
-        case .bird: return Color(red: 0.32, green: 0.75, blue: 1.0)
-        case .bunny: return Color(red: 0.96, green: 0.96, blue: 0.99)
+
+        switch activity {
+        case .sleeping:
+            return .sleep
+        case .bonked:
+            return .duck
+        case .sprinting, .chasing:
+            return accentPhase ? .walkA : .walkB
+        case .walking:
+            return accentPhase ? .walkA : .walkB
+        case .pouncing:
+            return accentPhase ? .jump : .action
+        case .playing, .eating:
+            return accentPhase ? .action : .idleB
+        case .idle:
+            return accentPhase ? .idleB : .idleA
         }
     }
 
-    private var secondaryColor: Color {
-        if let hex = customColorHex, !hex.isEmpty {
-            return Color(hexString: hex).darkened(by: 0.22)
+    private var eyeStyle: PetEyeStyle {
+        if activity == .bonked {
+            return .dizzy
         }
-        switch pet {
-        case .cat: return Color(red: 0.86, green: 0.50, blue: 0.20)
-        case .dog: return Color(red: 0.74, green: 0.48, blue: 0.18)
-        case .fish: return Color(red: 1.0, green: 0.72, blue: 0.26)
-        case .bird: return Color(red: 0.18, green: 0.56, blue: 0.90)
-        case .bunny: return Color(red: 1.0, green: 0.70, blue: 0.80)
+        switch reaction {
+        case .sleep:
+            return .blink
+        case .screenshot:
+            return accentPhase ? .wide : .dizzy
+        case .powerDisconnected:
+            return .wide
+        case .wake:
+            return (animStep % 3 == 0) ? .blink : .open
+        case .volumeDown:
+            return .blink
+        case .happy, .copy, .paste, .powerConnected, .dragFileIn, .dragFileOut, .volumeUp:
+            return .happy
+        case .ocr, .none:
+            break
         }
+
+        if activity == .sleeping || isBlinking {
+            return .blink
+        }
+        if activity == .playing || activity == .pouncing {
+            return .happy
+        }
+        return .open
     }
 
     private var verticalBounce: CGFloat {
-        if reaction == .happy || reaction == .charging { return -2.4 }
+        switch reaction {
+        case .copy:
+            return accentPhase ? -4.5 : -1.0
+        case .paste:
+            return accentPhase ? -5.0 : -1.5
+        case .screenshot:
+            return 2.0
+        case .powerConnected:
+            return accentPhase ? -3.5 : 0.5
+        case .powerDisconnected:
+            return accentPhase ? -2.5 : 0.5
+        case .volumeUp:
+            return accentPhase ? -3.2 : 0.5
+        case .volumeDown:
+            return 1.5
+        case .dragFileIn:
+            return accentPhase ? -2.8 : 0.0
+        case .dragFileOut:
+            return accentPhase ? -1.5 : 0.5
+        case .wake:
+            return 1.0
+        case .sleep:
+            return 1.5
+        case .happy:
+            return -2.2
+        case .ocr, .none:
+            break
+        }
+
         switch activity {
-        case .pouncing: return accentPhase ? -4.2 : -1.0
-        case .playing: return accentPhase ? -3.2 : 0.4
-        case .sprinting, .chasing: return accentPhase ? -2.2 : 0.4
-        case .walking: return accentPhase ? -1.4 : 0.4
-        case .bonked: return -1.0
-        case .eating: return accentPhase ? 0.8 : -0.4
-        case .sleeping: return 1.2
+        case .pouncing: return accentPhase ? -4.0 : -1.0
+        case .playing: return accentPhase ? -2.5 : 0.4
+        case .sprinting, .chasing: return accentPhase ? -2.0 : 0.4
+        case .walking: return accentPhase ? -1.2 : 0.4
+        case .bonked: return -0.8
+        case .eating: return accentPhase ? 0.6 : -0.3
+        case .sleeping: return 1.5
         case .idle: return 0
         }
     }
 
     private var bodyTiltDegrees: Double {
         let dir: Double = facingRight ? 1 : -1
+
+        switch reaction {
+        case .paste:
+            // Joyful 360-degree backflip spin!
+            return Double((animStep % 4) * 90) * (-dir)
+        case .powerConnected:
+            // Energized wiggle dance
+            return accentPhase ? 10.0 : -10.0
+        case .powerDisconnected:
+            // Quick startled shake-off
+            return accentPhase ? -12.0 : 12.0
+        case .volumeUp:
+            // Head-bobbing groove
+            return accentPhase ? 8.0 : -6.0
+        case .dragFileIn:
+            return dir * (accentPhase ? 9.0 : -4.0)
+        case .dragFileOut:
+            return accentPhase ? -6.0 : 6.0
+        case .screenshot:
+            return -dir * 8.0
+        case .ocr:
+            return dir * (accentPhase ? 5.0 : 0.0)
+        default:
+            break
+        }
+
         switch activity {
-        case .sprinting, .chasing: return dir * 9.0
+        case .sprinting, .chasing: return dir * 8.0
         case .bonked: return -dir * 14.0
-        case .pouncing: return dir * (accentPhase ? 12.0 : -4.0)
+        case .pouncing: return dir * (accentPhase ? 10.0 : -3.0)
         default: return 0
         }
     }
 
+    private var shakeOffsetX: CGFloat {
+        switch reaction {
+        case .powerDisconnected:
+            return accentPhase ? -2.0 : 2.0
+        case .powerConnected:
+            return accentPhase ? 1.5 : -1.5
+        case .screenshot:
+            return accentPhase ? -1.2 : 1.2
+        default:
+            return 0
+        }
+    }
+
+    private var spriteImage: CGImage? {
+        let localEyeX = facingRight ? eyeLookX : -eyeLookX
+        let dx = localEyeX > 0.35 ? 1 : (localEyeX < -0.35 ? -1 : 0)
+        let dy = eyeLookY > 0.35 ? 1 : (eyeLookY < -0.35 ? -1 : 0)
+
+        return PetPixelSpriteCache.shared.spriteImage(
+            pet: pet,
+            pose: spritePose,
+            eyeStyle: eyeStyle,
+            eyeDX: dx,
+            eyeDY: dy,
+            customColorHex: customColorHex
+        )
+    }
+
     var body: some View {
         ZStack {
-            petArtwork
-                .scaleEffect(
-                    x: (facingRight ? 1 : -1) * (isDizzy ? 0.90 : 1.0),
-                    y: isDizzy ? 1.06 : 1.0
-                )
-                .rotationEffect(.degrees(bodyTiltDegrees))
-                .offset(y: verticalBounce)
+            // Brief camera flash halo behind pet on Screenshot reaction
+            if showStatusBadge && reaction == .screenshot && accentPhase {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(Color.white.opacity(0.32))
+                    .frame(width: 44, height: 24)
+            }
+
+            if let cgImage = spriteImage {
+                Image(decorative: cgImage, scale: 1.0)
+                    .interpolation(.none)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 40, height: 32)
+                    .scaleEffect(
+                        x: (facingRight ? 1 : -1) * (activity == .bonked ? 0.90 : 1.0),
+                        y: activity == .bonked ? 1.08 : 1.0
+                    )
+                    .rotationEffect(.degrees(bodyTiltDegrees))
+                    .offset(x: shakeOffsetX, y: verticalBounce)
+            }
 
             if showStatusBadge {
-                activityPropOverlay
-                statusOverlay
+                reactionAndActivityProps
             }
         }
-        .frame(width: 58, height: 28)
+        .frame(width: 68, height: 34)
         .scaleEffect(scale)
-        .frame(width: 58 * scale, height: 28 * scale)
+        .frame(width: 68 * scale, height: 34 * scale)
     }
 
-    @ViewBuilder
-    private var petArtwork: some View {
-        // Flip horizontal pupil offset when artwork itself is mirrored so eyes ALWAYS look toward the real cursor!
-        let localEyeX = facingRight ? eyeLookX : -eyeLookX
-
-        switch pet {
-        case .cat:
-            CatPetVector(
-                fur: primaryColor,
-                furDark: secondaryColor,
-                isBlinking: isBlinking,
-                accentPhase: accentPhase,
-                isSleepy: isSleepy,
-                isHappy: isHappy,
-                isDizzy: isDizzy,
-                isEating: activity == .eating,
-                isWalking: isActiveMoving,
-                isPouncing: activity == .pouncing,
-                eyeLookX: localEyeX,
-                eyeLookY: eyeLookY
-            )
-        case .dog:
-            DogPetVector(
-                coat: primaryColor,
-                coatDark: secondaryColor,
-                isBlinking: isBlinking,
-                accentPhase: accentPhase,
-                isSleepy: isSleepy,
-                isHappy: isHappy,
-                isDizzy: isDizzy,
-                isEating: activity == .eating,
-                isWalking: isActiveMoving,
-                isPouncing: activity == .pouncing,
-                eyeLookX: localEyeX,
-                eyeLookY: eyeLookY
-            )
-        case .fish:
-            FishPetVector(
-                bodyColor: primaryColor,
-                finColor: secondaryColor,
-                isBlinking: isBlinking,
-                accentPhase: accentPhase,
-                isSleepy: isSleepy,
-                isHappy: isHappy,
-                isDizzy: isDizzy,
-                isEating: activity == .eating,
-                eyeLookX: localEyeX,
-                eyeLookY: eyeLookY
-            )
-        case .bird:
-            BirdPetVector(
-                bodyColor: primaryColor,
-                wingColor: secondaryColor,
-                isBlinking: isBlinking,
-                accentPhase: accentPhase,
-                isSleepy: isSleepy,
-                isHappy: isHappy,
-                isDizzy: isDizzy,
-                isEating: activity == .eating,
-                isWalking: isActiveMoving,
-                isPouncing: activity == .pouncing,
-                eyeLookX: localEyeX,
-                eyeLookY: eyeLookY
-            )
-        case .bunny:
-            BunnyPetVector(
-                fur: primaryColor,
-                accentPink: secondaryColor,
-                isBlinking: isBlinking,
-                accentPhase: accentPhase,
-                isSleepy: isSleepy,
-                isHappy: isHappy,
-                isDizzy: isDizzy,
-                isEating: activity == .eating,
-                isWalking: isActiveMoving,
-                isPouncing: activity == .pouncing,
-                eyeLookX: localEyeX,
-                eyeLookY: eyeLookY
-            )
-        }
-    }
+    // MARK: - Crisp Pixel-Art Reaction & Activity Prop Overlays
 
     @ViewBuilder
-    private var activityPropOverlay: some View {
+    private var reactionAndActivityProps: some View {
+        let frontX: CGFloat = facingRight ? 22 : -22
+        let backX: CGFloat = facingRight ? -22 : 22
+
         if activity == .bonked {
-            // Dizzy spinning stars above head after wall bonk!
-            HStack(spacing: 4) {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 6.5))
-                    .foregroundStyle(.yellow)
-                    .offset(y: accentPhase ? -1 : 1)
-                Image(systemName: "sparkle")
-                    .font(.system(size: 7.5, weight: .bold))
-                    .foregroundStyle(.orange)
-                    .offset(y: accentPhase ? 1 : -1.5)
-                Image(systemName: "star.fill")
-                    .font(.system(size: 5.5))
-                    .foregroundStyle(.yellow.opacity(0.85))
-                    .offset(y: accentPhase ? -1 : 1)
-            }
-            .offset(y: -12)
-        } else if activity == .pouncing {
-            // Playful paw/pounce sparkle aiming toward cursor!
-            let side: CGFloat = facingRight ? 20 : -20
-            Image(systemName: "pawprint.fill")
-                .font(.system(size: 7.5))
-                .foregroundStyle(primaryColor)
-                .offset(x: side, y: accentPhase ? -3 : 1)
-        } else if activity == .sprinting {
-            // Tiny speed lines behind the sprinting pet
-            let back: CGFloat = facingRight ? -21 : 21
-            VStack(spacing: 2) {
-                Capsule().fill(Color.white.opacity(0.55)).frame(width: 7, height: 1.2)
-                Capsule().fill(Color.white.opacity(0.35)).frame(width: 5, height: 1.2)
-            }
-            .offset(x: back, y: 2)
-        } else if activity == .playing {
-            let side: CGFloat = facingRight ? 20 : -20
-            switch pet {
-            case .cat:
-                Circle()
-                    .fill(Color.pink)
-                    .overlay(Circle().stroke(Color.white.opacity(0.6), lineWidth: 0.7))
-                    .frame(width: 6.5, height: 6.5)
-                    .offset(x: side, y: accentPhase ? 3 : 8)
-            case .dog:
-                Circle()
-                    .fill(Color(red: 0.78, green: 0.96, blue: 0.28))
-                    .frame(width: 6.5, height: 6.5)
-                    .offset(x: side, y: accentPhase ? 2 : 8)
-            case .fish:
-                Circle()
-                    .stroke(Color.cyan, lineWidth: 1.2)
-                    .frame(width: accentPhase ? 7 : 5, height: accentPhase ? 7 : 5)
-                    .offset(x: side, y: accentPhase ? -6 : -1)
-            case .bird:
-                Image(systemName: "music.note")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(Color.yellow)
-                    .offset(x: side, y: accentPhase ? -8 : -4)
-            case .bunny:
-                Image(systemName: "star.fill")
-                    .font(.system(size: 7.5))
-                    .foregroundStyle(Color.yellow)
-                    .offset(x: side, y: accentPhase ? -6 : 0)
-            }
-        } else if activity == .eating {
-            let side: CGFloat = facingRight ? 18 : -18
-            HStack(spacing: 1) {
-                Circle()
-                    .fill(pet == .bunny ? Color.orange : Color(red: 0.98, green: 0.80, blue: 0.42))
-                    .frame(width: 4.5, height: 4.5)
-                Circle()
-                    .fill(pet == .bird ? Color.yellow : Color(red: 0.92, green: 0.62, blue: 0.36))
-                    .frame(width: 3.5, height: 3.5)
-                    .offset(y: accentPhase ? -2.5 : 1)
-            }
-            .offset(x: side, y: 7.5)
-        }
-    }
-
-    @ViewBuilder
-    private var statusOverlay: some View {
-        if reaction == .charging {
-            Image(systemName: "bolt.fill")
-                .font(.system(size: 8.5, weight: .bold))
-                .foregroundStyle(Color.yellow)
-                .offset(x: 22, y: -8)
-        } else if reaction == .happy && activity != .bonked {
-            Image(systemName: "sparkle")
-                .font(.system(size: 8, weight: .bold))
-                .foregroundStyle(primaryColor)
-                .offset(x: 22, y: -8)
-        } else if isSleepy {
-            HStack(spacing: 0.5) {
-                Text("z")
-                    .font(.system(size: 6.5, weight: .bold, design: .rounded))
-                    .offset(y: accentPhase ? 0 : 1.5)
-                Text("Z")
-                    .font(.system(size: 8, weight: .bold, design: .rounded))
-                    .offset(y: accentPhase ? -2 : 0)
-                Text("z")
-                    .font(.system(size: 6, weight: .bold, design: .rounded))
-                    .offset(y: accentPhase ? -4 : -2)
-            }
-            .foregroundStyle(Color.white.opacity(0.72))
-            .offset(x: 20, y: -8)
-        }
-    }
-}
-
-// MARK: - Shared Eye Component (with Cursor Tracking & Dizzy Bonk Eyes)
-
-private struct PetEyesView: View {
-    let isBlinking: Bool
-    let isSleepy: Bool
-    let isHappy: Bool
-    let isDizzy: Bool
-    let lookX: CGFloat
-    let lookY: CGFloat
-    var spacing: CGFloat = 8.5
-    var eyeColor: Color = Color(red: 0.10, green: 0.10, blue: 0.14)
-    var eyeSize: CGFloat = 3.4
-
-    var body: some View {
-        HStack(spacing: spacing) {
-            singleEye
-            singleEye
-        }
-    }
-
-    @ViewBuilder
-    private var singleEye: some View {
-        if isDizzy {
-            // Cute "x" dizzy bonk eyes
-            ZStack {
-                Capsule().fill(eyeColor).frame(width: 4.4, height: 1.2).rotationEffect(.degrees(45))
-                Capsule().fill(eyeColor).frame(width: 4.4, height: 1.2).rotationEffect(.degrees(-45))
-            }
-            .frame(width: 4.4, height: 4.4)
-        } else if isHappy && !isSleepy {
-            Path { p in
-                p.move(to: CGPoint(x: 0, y: 2.6))
-                p.addQuadCurve(to: CGPoint(x: 4.4, y: 2.6), control: CGPoint(x: 2.2, y: -0.4))
-            }
-            .stroke(eyeColor, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-            .frame(width: 4.4, height: 3.4)
-        } else if isBlinking || isSleepy {
-            Capsule()
-                .fill(eyeColor)
-                .frame(width: 4.2, height: 1.3)
+            // Dizzy spinning pixel stars above head after wall bonk!
+            PixelPropCanvas(kind: .dizzyStars, phase: accentPhase)
+                .frame(width: 24, height: 10)
+                .offset(y: -12)
         } else {
-            ZStack(alignment: .topLeading) {
-                Circle()
-                    .fill(eyeColor)
-                    .frame(width: eyeSize, height: eyeSize)
-                Circle()
-                    .fill(Color.white.opacity(0.9))
-                    .frame(width: eyeSize * 0.38, height: eyeSize * 0.38)
-                    .offset(x: 0.4, y: 0.3)
+            switch reaction {
+            case .copy:
+                // Flying paper snippet + sparkles
+                PixelPropCanvas(kind: .flyingPaper, phase: accentPhase)
+                    .frame(width: 16, height: 16)
+                    .offset(x: frontX, y: accentPhase ? -6 : -1)
+
+            case .paste:
+                // Colorful pixel confetti burst!
+                PixelPropCanvas(kind: .confetti, phase: accentPhase)
+                    .frame(width: 46, height: 22)
+                    .offset(y: accentPhase ? -5 : -2)
+
+            case .screenshot:
+                // Startled flash sparks & dazed stars
+                PixelPropCanvas(kind: .cameraFlash, phase: accentPhase)
+                    .frame(width: 28, height: 14)
+                    .offset(y: -11)
+
+            case .ocr:
+                // Detective spectacles & magnifying glass!
+                PixelPropCanvas(kind: .detectiveLens, phase: accentPhase)
+                    .frame(width: 16, height: 16)
+                    .offset(x: facingRight ? 18 : -18, y: accentPhase ? -2 : 0)
+
+            case .dragFileIn:
+                // Tiny pixel file caught in paws/mouth!
+                PixelPropCanvas(kind: .caughtFile, phase: accentPhase)
+                    .frame(width: 16, height: 16)
+                    .offset(x: facingRight ? 19 : -19, y: accentPhase ? -2 : 2)
+
+            case .dragFileOut:
+                // Farewell wave paw & heart!
+                PixelPropCanvas(kind: .farewellWave, phase: accentPhase)
+                    .frame(width: 16, height: 16)
+                    .offset(x: frontX, y: accentPhase ? -7 : -3)
+
+            case .wake:
+                // Yawn bubble / stretch wake sparkles
+                PixelPropCanvas(kind: .wakeYawn, phase: accentPhase)
+                    .frame(width: 18, height: 14)
+                    .offset(x: frontX, y: accentPhase ? -7 : -4)
+
+            case .sleep:
+                PixelPropCanvas(kind: .sleepZzz, phase: accentPhase)
+                    .frame(width: 20, height: 14)
+                    .offset(x: 20, y: -8)
+
+            case .powerConnected:
+                // Yellow electrical sparks!
+                PixelPropCanvas(kind: .electricSparks, phase: accentPhase)
+                    .frame(width: 48, height: 20)
+                    .offset(y: -4)
+
+            case .powerDisconnected:
+                // Surprised exclamation mark!
+                PixelPropCanvas(kind: .surprisedBang, phase: accentPhase)
+                    .frame(width: 12, height: 14)
+                    .offset(x: frontX * 0.8, y: -10)
+
+            case .volumeUp:
+                // Floating music notes (♫)
+                PixelPropCanvas(kind: .musicNotes, phase: accentPhase)
+                    .frame(width: 22, height: 16)
+                    .offset(x: frontX, y: accentPhase ? -8 : -4)
+
+            case .volumeDown:
+                // Quiet shush waves
+                PixelPropCanvas(kind: .quietShush, phase: accentPhase)
+                    .frame(width: 16, height: 14)
+                    .offset(x: frontX, y: -5)
+
+            case .happy:
+                PixelPropCanvas(kind: .sparkles, phase: accentPhase)
+                    .frame(width: 16, height: 14)
+                    .offset(x: frontX, y: -8)
+
+            case .none:
+                autonomousActivityProps(frontX: frontX, backX: backX)
             }
-            .offset(x: lookX, y: lookY)
         }
     }
-}
 
-// MARK: - 1. Cat
+    @ViewBuilder
+    private func autonomousActivityProps(frontX: CGFloat, backX: CGFloat) -> some View {
+        switch activity {
+        case .sleeping:
+            PixelPropCanvas(kind: .sleepZzz, phase: accentPhase)
+                .frame(width: 20, height: 14)
+                .offset(x: 20, y: -8)
 
-private struct CatPetVector: View {
-    let fur: Color
-    let furDark: Color
-    let isBlinking: Bool
-    let accentPhase: Bool
-    let isSleepy: Bool
-    let isHappy: Bool
-    let isDizzy: Bool
-    let isEating: Bool
-    let isWalking: Bool
-    let isPouncing: Bool
-    let eyeLookX: CGFloat
-    let eyeLookY: CGFloat
-
-    private let innerEar = Color(red: 1.0, green: 0.72, blue: 0.76)
-
-    var body: some View {
-        ZStack {
-            Path { p in
-                p.move(to: CGPoint(x: 37, y: 21))
-                p.addCurve(
-                    to: CGPoint(x: 49, y: 11),
-                    control1: CGPoint(x: 44, y: 22),
-                    control2: CGPoint(x: 50, y: 18)
-                )
-            }
-            .stroke(furDark, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-            .rotationEffect(.degrees(accentPhase ? -10 : 8), anchor: UnitPoint(x: 0.64, y: 0.78))
-
-            CatEarShape()
-                .fill(fur)
-                .frame(width: 8, height: 8)
-                .overlay(CatEarShape().fill(innerEar).frame(width: 4.2, height: 4.5).offset(y: 1.2))
-                .rotationEffect(.degrees(-12))
-                .offset(x: -7.5, y: -6.5)
-
-            CatEarShape()
-                .fill(fur)
-                .frame(width: 8, height: 8)
-                .overlay(CatEarShape().fill(innerEar).frame(width: 4.2, height: 4.5).offset(y: 1.2))
-                .rotationEffect(.degrees(accentPhase ? 18 : 11))
-                .offset(x: 7.5, y: -6.5)
-
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(fur)
-                .frame(width: 24, height: 17.5)
-                .offset(y: 1.5)
-
-            HStack(spacing: 2) {
-                Capsule().fill(furDark).frame(width: 1.3, height: 3.6)
-                Capsule().fill(furDark).frame(width: 1.3, height: 4.6)
-                Capsule().fill(furDark).frame(width: 1.3, height: 3.6)
-            }
-            .offset(y: -4.6)
-
-            HStack(spacing: 17) {
-                VStack(spacing: 2) {
-                    Capsule().fill(Color.white.opacity(0.6)).frame(width: 5.5, height: 0.9).rotationEffect(.degrees(8))
-                    Capsule().fill(Color.white.opacity(0.6)).frame(width: 5.5, height: 0.9).rotationEffect(.degrees(-8))
-                }
-                VStack(spacing: 2) {
-                    Capsule().fill(Color.white.opacity(0.6)).frame(width: 5.5, height: 0.9).rotationEffect(.degrees(-8))
-                    Capsule().fill(Color.white.opacity(0.6)).frame(width: 5.5, height: 0.9).rotationEffect(.degrees(8))
-                }
-            }
-            .offset(y: 3.6)
-
-            PetEyesView(
-                isBlinking: isBlinking,
-                isSleepy: isSleepy,
-                isHappy: isHappy,
-                isDizzy: isDizzy,
-                lookX: eyeLookX,
-                lookY: eyeLookY,
-                spacing: 7.5
-            )
-            .offset(y: 1.0)
-
-            VStack(spacing: 0.6) {
-                TriangleDown()
-                    .fill(Color(red: 0.96, green: 0.48, blue: 0.56))
-                    .frame(width: 3.8, height: 2.5)
-                if isEating && accentPhase {
-                    Circle()
-                        .fill(Color(red: 0.96, green: 0.42, blue: 0.52))
-                        .frame(width: 3.2, height: 3.2)
-                } else {
-                    HStack(spacing: 0.6) {
-                        Circle().trim(from: 0.05, to: 0.45).stroke(Color.black.opacity(0.55), lineWidth: 0.9).frame(width: 3.4, height: 3.4)
-                        Circle().trim(from: 0.05, to: 0.45).stroke(Color.black.opacity(0.55), lineWidth: 0.9).frame(width: 3.4, height: 3.4)
-                    }
-                    .offset(y: -1.4)
-                }
-            }
-            .offset(y: 5.2)
-
-            HStack(spacing: 11) {
-                Capsule()
-                    .fill(fur.lightened(by: 0.45))
-                    .frame(width: 5.5, height: 3.2)
-                    .offset(y: (isWalking && accentPhase) ? -1.8 : 0)
-                Capsule()
-                    .fill(fur.lightened(by: 0.45))
-                    .frame(width: 5.5, height: 3.2)
-                    .offset(x: isPouncing ? 3 : 0, y: isPouncing ? -4.5 : ((isWalking && !accentPhase) ? -1.8 : 0))
-            }
-            .offset(y: 10.2)
-        }
-    }
-}
-
-private struct CatEarShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        p.closeSubpath()
-        return p
-    }
-}
-
-// MARK: - 2. Dog
-
-private struct DogPetVector: View {
-    let coat: Color
-    let coatDark: Color
-    let isBlinking: Bool
-    let accentPhase: Bool
-    let isSleepy: Bool
-    let isHappy: Bool
-    let isDizzy: Bool
-    let isEating: Bool
-    let isWalking: Bool
-    let isPouncing: Bool
-    let eyeLookX: CGFloat
-    let eyeLookY: CGFloat
-
-    private let cream = Color(red: 1.0, green: 0.94, blue: 0.84)
-
-    var body: some View {
-        ZStack {
-            Capsule()
-                .fill(coatDark)
-                .frame(width: 3.4, height: 10)
-                .rotationEffect(.degrees(accentPhase ? 36 : 12), anchor: .bottom)
-                .offset(x: -15, y: 3)
-
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(coatDark)
-                .frame(width: 6.5, height: 11)
-                .rotationEffect(.degrees(accentPhase ? -18 : -10))
-                .offset(x: -11.5, y: -1)
-
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(coatDark)
-                .frame(width: 6.5, height: 11)
-                .rotationEffect(.degrees(accentPhase ? 18 : 10))
-                .offset(x: 11.5, y: -1)
-
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(coat)
-                .frame(width: 24, height: 18)
-                .offset(y: 1.2)
-
-            Ellipse()
-                .fill(cream)
-                .frame(width: 15, height: 9.5)
-                .offset(y: 5.0)
-
-            HStack(spacing: 8.5) {
-                Circle().fill(cream).frame(width: 2.6, height: 2.6)
-                Circle().fill(cream).frame(width: 2.6, height: 2.6)
-            }
-            .offset(y: -3.2)
-
-            PetEyesView(
-                isBlinking: isBlinking,
-                isSleepy: isSleepy,
-                isHappy: isHappy,
-                isDizzy: isDizzy,
-                lookX: eyeLookX,
-                lookY: eyeLookY,
-                spacing: 8
-            )
-            .offset(y: 0.5)
-
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(Color(red: 0.14, green: 0.11, blue: 0.12))
-                .frame(width: 5.2, height: 3.4)
-                .offset(y: 4.0)
-
-            if isHappy || isEating || isPouncing || (!isSleepy && !isDizzy && accentPhase) {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(Color(red: 1.0, green: 0.45, blue: 0.56))
-                    .frame(width: 3.8, height: (isHappy || isPouncing || (isEating && accentPhase)) ? 4.4 : 2.8)
-                    .offset(y: isHappy ? 8.0 : 7.4)
-            }
-
-            HStack(spacing: 12) {
-                Capsule()
-                    .fill(cream)
-                    .frame(width: 5.5, height: 3.2)
-                    .offset(y: (isWalking && accentPhase) ? -1.8 : 0)
-                Capsule()
-                    .fill(cream)
-                    .frame(width: 5.5, height: 3.2)
-                    .offset(x: isPouncing ? 3 : 0, y: isPouncing ? -4.5 : ((isWalking && !accentPhase) ? -1.8 : 0))
-            }
-            .offset(y: 10.2)
-        }
-    }
-}
-
-// MARK: - 3. Fish
-
-private struct FishPetVector: View {
-    let bodyColor: Color
-    let finColor: Color
-    let isBlinking: Bool
-    let accentPhase: Bool
-    let isSleepy: Bool
-    let isHappy: Bool
-    let isDizzy: Bool
-    let isEating: Bool
-    let eyeLookX: CGFloat
-    let eyeLookY: CGFloat
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(Color.cyan.opacity(0.75), lineWidth: 1)
-                .frame(width: 3.6, height: 3.6)
-                .offset(x: 16, y: accentPhase ? -7 : -3)
-                .opacity(isSleepy ? 0.35 : 0.85)
-
-            Circle()
-                .stroke(Color.cyan.opacity(0.6), lineWidth: 0.9)
-                .frame(width: 2.3, height: 2.3)
-                .offset(x: 13, y: accentPhase ? -2 : 1.5)
-                .opacity(isSleepy ? 0.25 : 0.75)
-
-            FishTailShape()
-                .fill(finColor)
-                .frame(width: 10, height: 13)
-                .scaleEffect(x: accentPhase ? -0.86 : -1.05, y: 1.0)
-                .offset(x: -13, y: 1)
-
-            Ellipse()
-                .fill(finColor.opacity(0.9))
-                .frame(width: 10, height: 5.5)
-                .rotationEffect(.degrees(12))
-                .offset(x: -1, y: -6.5)
-
-            Ellipse()
-                .fill(
-                    LinearGradient(
-                        colors: [finColor, bodyColor],
-                        startPoint: .topTrailing,
-                        endPoint: .bottomLeading
-                    )
-                )
-                .frame(width: 24, height: 14.5)
-                .offset(x: 1, y: 1)
-
-            Capsule()
-                .fill(Color.white.opacity(0.82))
-                .frame(width: 3.2, height: 11.5)
-                .rotationEffect(.degrees(-10))
-                .offset(x: -2, y: 1)
-
-            Ellipse()
-                .fill(finColor.opacity(0.85))
-                .frame(width: 6.5, height: 3.6)
-                .rotationEffect(.degrees(accentPhase ? -25 : -8))
-                .offset(x: 1, y: 5.2)
-
-            if isEating && accentPhase {
-                Circle()
-                    .fill(Color(red: 0.14, green: 0.10, blue: 0.16))
-                    .frame(width: 2.8, height: 2.8)
-                    .offset(x: 12.2, y: 2.2)
-            }
-
-            Group {
-                if isDizzy {
-                    ZStack {
-                        Capsule().fill(Color(red: 0.10, green: 0.12, blue: 0.18)).frame(width: 4.2, height: 1.2).rotationEffect(.degrees(45))
-                        Capsule().fill(Color(red: 0.10, green: 0.12, blue: 0.18)).frame(width: 4.2, height: 1.2).rotationEffect(.degrees(-45))
-                    }
-                } else if isHappy && !isSleepy {
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: 2.6))
-                        p.addQuadCurve(to: CGPoint(x: 4.2, y: 2.6), control: CGPoint(x: 2.1, y: -0.4))
-                    }
-                    .stroke(Color(red: 0.10, green: 0.12, blue: 0.18), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
-                    .frame(width: 4.2, height: 3.2)
-                } else if isBlinking || isSleepy {
-                    Capsule()
-                        .fill(Color(red: 0.10, green: 0.12, blue: 0.18))
-                        .frame(width: 4.0, height: 1.3)
-                } else {
-                    ZStack {
-                        Circle().fill(Color.white).frame(width: 5.4, height: 5.4)
-                        Circle()
-                            .fill(Color(red: 0.08, green: 0.10, blue: 0.16))
-                            .frame(width: 3.1, height: 3.1)
-                            .offset(x: eyeLookX * 0.65, y: eyeLookY * 0.65)
-                        Circle().fill(Color.white).frame(width: 1.1, height: 1.1).offset(x: 0.6, y: -0.6)
-                    }
-                }
-            }
-            .offset(x: 6.5, y: -0.2)
-        }
-        .offset(y: accentPhase ? -0.8 : 0.8)
-    }
-}
-
-private struct FishTailShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX, y: rect.midY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        p.addQuadCurve(
-            to: CGPoint(x: rect.maxX, y: rect.maxY),
-            control: CGPoint(x: rect.midX + 1, y: rect.midY)
-        )
-        p.closeSubpath()
-        return p
-    }
-}
-
-// MARK: - 4. Bird
-
-private struct BirdPetVector: View {
-    let bodyColor: Color
-    let wingColor: Color
-    let isBlinking: Bool
-    let accentPhase: Bool
-    let isSleepy: Bool
-    let isHappy: Bool
-    let isDizzy: Bool
-    let isEating: Bool
-    let isWalking: Bool
-    let isPouncing: Bool
-    let eyeLookX: CGFloat
-    let eyeLookY: CGFloat
-
-    private let belly = Color(red: 0.95, green: 0.97, blue: 1.0)
-
-    var body: some View {
-        ZStack {
-            HStack(spacing: 1) {
-                Capsule().fill(bodyColor).frame(width: 2.2, height: 5.5).rotationEffect(.degrees(-18))
-                Capsule().fill(wingColor).frame(width: 2.2, height: 6.5).rotationEffect(.degrees(8))
-            }
-            .offset(y: -8.5)
-
-            Ellipse()
-                .fill(wingColor)
-                .frame(width: 7, height: 10.5)
-                .rotationEffect(.degrees(accentPhase || isHappy || isPouncing ? 34 : 8), anchor: .topTrailing)
-                .offset(x: -11.5, y: 2.2)
-
-            Ellipse()
-                .fill(wingColor)
-                .frame(width: 7, height: 10.5)
-                .rotationEffect(.degrees(accentPhase || isHappy || isPouncing ? -34 : -8), anchor: .topLeading)
-                .offset(x: 11.5, y: 2.2)
-
-            Ellipse()
-                .fill(bodyColor)
-                .frame(width: 22, height: 18)
-                .offset(y: 1.2)
-
-            Ellipse()
-                .fill(belly)
+        case .sprinting:
+            PixelPropCanvas(kind: .speedLines, phase: accentPhase)
                 .frame(width: 14, height: 10)
-                .offset(y: 4.8)
+                .offset(x: backX, y: 2)
 
-            HStack(spacing: 11.5) {
-                Circle().fill(Color.pink.opacity(0.45)).frame(width: 3.2, height: 2.2)
-                Circle().fill(Color.pink.opacity(0.45)).frame(width: 3.2, height: 2.2)
-            }
-            .offset(y: 2.2)
+        case .pouncing:
+            PixelPropCanvas(kind: .sparkles, phase: accentPhase)
+                .frame(width: 14, height: 12)
+                .offset(x: frontX, y: accentPhase ? -5 : -1)
 
-            PetEyesView(
-                isBlinking: isBlinking,
-                isSleepy: isSleepy,
-                isHappy: isHappy,
-                isDizzy: isDizzy,
-                lookX: eyeLookX,
-                lookY: eyeLookY,
-                spacing: 7.5
-            )
-            .offset(y: -0.6)
+        case .playing:
+            PixelPropCanvas(kind: .toy(pet), phase: accentPhase)
+                .frame(width: 14, height: 14)
+                .offset(x: frontX, y: accentPhase ? 1 : 5)
 
-            TriangleDown()
-                .fill(Color(red: 1.0, green: 0.74, blue: 0.16))
-                .frame(width: 5.4, height: isEating && accentPhase ? 4.8 : 3.8)
-                .offset(y: 2.8)
+        case .eating:
+            PixelPropCanvas(kind: .treat(pet), phase: accentPhase)
+                .frame(width: 12, height: 10)
+                .offset(x: frontX * 0.88, y: 7)
 
-            HStack(spacing: 6) {
-                Capsule().fill(Color.orange).frame(width: 3.5, height: 1.6)
-                    .offset(y: isWalking && accentPhase ? -1.8 : 0)
-                Capsule().fill(Color.orange).frame(width: 3.5, height: 1.6)
-                    .offset(y: isWalking && !accentPhase ? -1.8 : 0)
-            }
-            .offset(y: 10.2)
+        default:
+            EmptyView()
         }
     }
 }
 
-// MARK: - 5. Bunny
+// MARK: - Crisp Integer-Grid Pixel Prop Renderer
 
-private struct BunnyPetVector: View {
-    let fur: Color
-    let accentPink: Color
-    let isBlinking: Bool
-    let accentPhase: Bool
-    let isSleepy: Bool
-    let isHappy: Bool
-    let isDizzy: Bool
-    let isEating: Bool
-    let isWalking: Bool
-    let isPouncing: Bool
-    let eyeLookX: CGFloat
-    let eyeLookY: CGFloat
+private enum PixelPropKind {
+    case dizzyStars
+    case flyingPaper
+    case confetti
+    case cameraFlash
+    case detectiveLens
+    case caughtFile
+    case farewellWave
+    case wakeYawn
+    case sleepZzz
+    case electricSparks
+    case surprisedBang
+    case musicNotes
+    case quietShush
+    case sparkles
+    case speedLines
+    case toy(PetType)
+    case treat(PetType)
+}
+
+private struct PixelPropCanvas: View {
+    let kind: PixelPropKind
+    let phase: Bool
 
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(fur.opacity(0.92))
-                .frame(width: 6.5, height: 6.5)
-                .offset(x: -13.5, y: 6.5)
-
-            Capsule()
-                .fill(fur)
-                .frame(width: 5.6, height: 13.5)
-                .overlay(Capsule().fill(accentPink).frame(width: 2.6, height: 8.5).offset(y: 0.8))
-                .rotationEffect(.degrees(isDizzy ? -28 : -8), anchor: .bottom)
-                .offset(x: -5.2, y: -7.0)
-
-            Capsule()
-                .fill(fur)
-                .frame(width: 5.6, height: 13.5)
-                .overlay(Capsule().fill(accentPink).frame(width: 2.6, height: 8.5).offset(y: 0.8))
-                .rotationEffect(.degrees(isDizzy ? 30 : (accentPhase || isHappy ? 18 : 8)), anchor: .bottom)
-                .offset(x: 5.2, y: -7.0)
-
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(fur)
-                .frame(width: 23, height: 16.5)
-                .offset(y: 2.2)
-
-            HStack(spacing: 12) {
-                Ellipse().fill(accentPink.opacity(0.65)).frame(width: 4.0, height: 2.4)
-                Ellipse().fill(accentPink.opacity(0.65)).frame(width: 4.0, height: 2.4)
+        Canvas(opaque: false, rendersAsynchronously: false) { ctx, size in
+            func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 2, _ h: CGFloat = 2, _ color: Color) {
+                ctx.fill(Path(CGRect(x: floor(x), y: floor(y), width: w, height: h)), with: .color(color))
             }
-            .offset(y: 4.8)
 
-            PetEyesView(
-                isBlinking: isBlinking,
-                isSleepy: isSleepy,
-                isHappy: isHappy,
-                isDizzy: isDizzy,
-                lookX: eyeLookX,
-                lookY: eyeLookY,
-                spacing: 7.5
-            )
-            .offset(y: 1.6)
+            switch kind {
+            case .dizzyStars:
+                let yA: CGFloat = phase ? 1 : 4
+                let yB: CGFloat = phase ? 4 : 1
+                // Left yellow pixel star
+                px(3, yA, 2, 2, .yellow)
+                px(1, yA + 2, 6, 2, .yellow)
+                px(3, yA + 4, 2, 2, .yellow)
+                // Center orange sparkle
+                px(11, yB, 2, 6, .orange)
+                px(9, yB + 2, 6, 2, .orange)
+                // Right star
+                px(19, yA, 2, 2, .yellow)
+                px(17, yA + 2, 6, 2, .yellow)
+                px(19, yA + 4, 2, 2, .yellow)
 
-            TriangleDown()
-                .fill(Color(red: 1.0, green: 0.50, blue: 0.66))
-                .frame(width: 3.6, height: 2.4)
-                .offset(y: (accentPhase || isEating) ? 4.3 : 4.8)
+            case .flyingPaper:
+                // Tiny crisp pixel paper sheet + cyan/yellow sparkles
+                let dy: CGFloat = phase ? 0 : 2
+                px(3, 3 + dy, 8, 10, .white)
+                px(9, 3 + dy, 2, 2, Color(white: 0.78))
+                px(5, 6 + dy, 4, 1.5, .cyan)
+                px(5, 9 + dy, 4, 1.5, .cyan)
+                px(phase ? 1 : 12, 1, 2, 2, .yellow)
+                px(13, phase ? 11 : 8, 2, 2, .cyan)
 
-            HStack(spacing: 10) {
-                Capsule().fill(fur).frame(width: 5.2, height: 3.0)
-                    .offset(y: isWalking && accentPhase ? -1.8 : 0)
-                Capsule().fill(fur).frame(width: 5.2, height: 3.0)
-                    .offset(x: isPouncing ? 3 : 0, y: isPouncing ? -4.2 : ((isWalking && !accentPhase) ? -1.8 : 0))
+            case .confetti:
+                let dy: CGFloat = phase ? 0 : 3
+                px(2, 4 + dy, 2, 2, .pink)
+                px(7, 1 + dy, 2, 2, .yellow)
+                px(12, 6 + dy, 2, 2, .cyan)
+                px(32, 2 + dy, 2, 2, .green)
+                px(38, 6 + dy, 2, 2, .orange)
+                px(42, 1 + dy, 2, 2, .pink)
+                px(20, phase ? 0 : 2, 2, 2, .yellow)
+                px(26, phase ? 2 : 0, 2, 2, .cyan)
+
+            case .cameraFlash:
+                let yA: CGFloat = phase ? 1 : 4
+                let yB: CGFloat = phase ? 4 : 1
+                if phase {
+                    // Flash rays
+                    px(13, 0, 2, 10, .white)
+                    px(9, 4, 10, 2, .white)
+                    px(11, 2, 6, 6, .yellow)
+                } else {
+                    // Dazed stars after flash
+                    px(4, yA, 2, 6, .yellow)
+                    px(2, yA + 2, 6, 2, .yellow)
+                    px(20, yB, 2, 6, .cyan)
+                    px(18, yB + 2, 6, 2, .cyan)
+                }
+
+            case .detectiveLens:
+                // Crisp pixel magnifying glass (cyan lens + dark rim + wood handle)
+                let rim = Color(red: 0.86, green: 0.88, blue: 0.94)
+                let glass = Color.cyan.opacity(0.75)
+                let handle = Color(red: 0.78, green: 0.52, blue: 0.28)
+                px(4, 1, 6, 2, rim)
+                px(2, 3, 2, 6, rim)
+                px(10, 3, 2, 6, rim)
+                px(4, 9, 6, 2, rim)
+                px(4, 3, 6, 6, glass)
+                px(5, 4, 2, 2, .white) // lens glint
+                px(10, 10, 2, 2, handle)
+                px(12, 12, 2, 2, handle)
+                px(14, 14, 2, 2, handle)
+
+            case .caughtFile:
+                // Mini pixel folder/file in mouth/paws + happy spark
+                px(2, 4, 5, 2, Color(red: 0.36, green: 0.78, blue: 1.0))
+                px(2, 6, 10, 8, Color(red: 0.26, green: 0.68, blue: 0.98))
+                px(4, 8, 6, 2, .white.opacity(0.85))
+                if phase {
+                    px(13, 2, 2, 2, .yellow)
+                }
+
+            case .farewellWave:
+                // Waving heart/sparkle goodbye
+                let dy: CGFloat = phase ? 0 : 2
+                px(4, 3 + dy, 3, 2, .pink)
+                px(9, 3 + dy, 3, 2, .pink)
+                px(3, 5 + dy, 10, 3, .pink)
+                px(5, 8 + dy, 6, 2, .pink)
+                px(7, 10 + dy, 2, 2, .pink)
+                px(phase ? 1 : 13, 1, 2, 2, .yellow)
+
+            case .wakeYawn:
+                // Soft yawn circle + morning sparkle
+                let r: CGFloat = phase ? 6 : 4
+                px(4, 4, r, 2, .white.opacity(0.8))
+                px(4, 4 + r, r, 2, .white.opacity(0.8))
+                px(2, 6, 2, r - 2, .white.opacity(0.8))
+                px(4 + r, 6, 2, r - 2, .white.opacity(0.8))
+                px(13, phase ? 1 : 3, 2, 2, .yellow)
+
+            case .sleepZzz:
+                let y1: CGFloat = phase ? 6 : 8
+                let y2: CGFloat = phase ? 1 : 3
+                // Small z
+                px(2, y1, 5, 1.5, .white.opacity(0.75))
+                px(4, y1 + 1.5, 2, 1.5, .white.opacity(0.75))
+                px(2, y1 + 3, 5, 1.5, .white.opacity(0.75))
+                // Larger Z
+                px(10, y2, 7, 1.5, .white.opacity(0.9))
+                px(14, y2 + 1.5, 2, 1.5, .white.opacity(0.9))
+                px(12, y2 + 3, 2, 1.5, .white.opacity(0.9))
+                px(10, y2 + 4.5, 7, 1.5, .white.opacity(0.9))
+
+            case .electricSparks:
+                let dy: CGFloat = phase ? 0 : 2
+                // Left pixel lightning bolt
+                px(4, 2 + dy, 4, 2, .yellow)
+                px(2, 4 + dy, 4, 2, .yellow)
+                px(4, 6 + dy, 4, 2, .yellow)
+                px(2, 8 + dy, 2, 2, .orange)
+                // Right pixel lightning bolt
+                px(40, 4 - dy, 4, 2, .yellow)
+                px(38, 6 - dy, 4, 2, .yellow)
+                px(40, 8 - dy, 4, 2, .yellow)
+                px(38, 10 - dy, 2, 2, .orange)
+
+            case .surprisedBang:
+                let dy: CGFloat = phase ? 0 : 2
+                px(5, 1 + dy, 2.5, 7, .orange)
+                px(5, 10 + dy, 2.5, 2.5, .yellow)
+
+            case .musicNotes:
+                let dy: CGFloat = phase ? 0 : 2
+                // Pixel eighth note pair (♫)
+                px(6, 2 + dy, 10, 2, .cyan)
+                px(6, 4 + dy, 2, 8, .cyan)
+                px(14, 4 + dy, 2, 7, .yellow)
+                px(3, 10 + dy, 5, 3, .cyan)
+                px(11, 9 + dy, 5, 3, .yellow)
+
+            case .quietShush:
+                // Soft diminishing sound waves
+                let alpha = phase ? 0.85 : 0.45
+                px(3, 5, 2, 4, .white.opacity(alpha))
+                px(7, 3, 2, 8, .cyan.opacity(alpha * 0.7))
+                px(11, 5, 2, 4, .white.opacity(alpha * 0.45))
+
+            case .sparkles:
+                let yA: CGFloat = phase ? 1 : 3
+                px(6, yA, 2, 6, .yellow)
+                px(4, yA + 2, 6, 2, .yellow)
+                px(12, phase ? 7 : 5, 2, 2, .cyan)
+
+            case .speedLines:
+                px(2, 2, phase ? 10 : 7, 1.5, .white.opacity(0.65))
+                px(4, 6, phase ? 7 : 10, 1.5, .white.opacity(0.45))
+
+            case .toy(let pet):
+                switch pet {
+                case .cat:
+                    px(4, 4, 6, 6, .pink)
+                    px(6, 6, 2, 2, .white.opacity(0.75))
+                case .dog:
+                    px(4, 4, 6, 6, Color(red: 0.78, green: 0.96, blue: 0.28))
+                case .bunny:
+                    px(5, 3, 4, 8, .orange)
+                    px(5, 1, 4, 2, .green)
+                case .bird:
+                    px(4, 2, 2, 8, .yellow)
+                    px(2, 8, 4, 3, .yellow)
+                case .fish:
+                    px(4, 2, 6, 6, .cyan.opacity(0.75))
+                    px(6, 4, 2, 2, .white)
+                case .redPanda:
+                    px(4, 3, 6, 4, .green)
+                    px(6, 7, 2, 4, Color(red: 0.4, green: 0.8, blue: 0.35))
+                case .fox:
+                    px(4, 4, 6, 6, .orange)
+                    px(6, 2, 2, 2, .green)
+                case .raccoon:
+                    px(3, 5, 3, 3, .cyan)
+                    px(8, 3, 3, 3, .cyan.opacity(0.7))
+                case .otter:
+                    px(3, 5, 8, 5, Color(red: 0.92, green: 0.84, blue: 0.72))
+                    px(5, 6, 4, 2, .white)
+                case .hamster:
+                    px(5, 4, 4, 6, Color(red: 0.88, green: 0.80, blue: 0.56))
+                    px(6, 5, 2, 4, Color(red: 0.32, green: 0.28, blue: 0.24))
+                }
+
+            case .treat(let pet):
+                let color: Color = (pet == .bunny) ? .orange : ((pet == .redPanda) ? .green : Color(red: 0.96, green: 0.78, blue: 0.42))
+                px(2, 4, 4, 4, color)
+                px(7, phase ? 2 : 5, 3, 3, color.opacity(0.85))
             }
-            .offset(y: 10.4)
         }
-    }
-}
-
-private struct TriangleDown: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-        p.closeSubpath()
-        return p
     }
 }

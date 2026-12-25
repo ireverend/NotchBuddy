@@ -18,7 +18,7 @@ final class CameraMirrorManager: ObservableObject {
     @Published private(set) var status: CameraMirrorStatus = .idle
 
     let session = AVCaptureSession()
-    private let sessionQueue = DispatchQueue(label: "com.notchbuddy.camera", qos: .userInitiated)
+    private let sessionQueue = DispatchQueue(label: "com.ireverend.notchbuddy.camera", qos: .userInitiated)
     private var isActive = false
 
     func start() {
