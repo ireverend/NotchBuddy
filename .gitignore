@@ -1,0 +1,23 @@
+# Swift Package Manager & Build Artifacts
+.build/
+.swiftpm/
+dist/
+DerivedData/
+*.app/
+
+# Xcode & IDE
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserstate
+xcuserdata/
+
+# macOS & Temporary Files
+.DS_Store
+._*
+*.swp
+*.swo
+*~
+
+# Local User Data
+notes.json
+*.plist.local
