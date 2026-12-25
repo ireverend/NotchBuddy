@@ -133,6 +133,28 @@ struct SettingsView: View {
                     .padding(.vertical, 5.5)
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.05)))
 
+                    // Pin OCR to Menu Bar
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Pin OCR to Menu Bar")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.85))
+                            Text("Show a Quick OCR icon in the macOS menu bar")
+                                .font(.system(size: 9))
+                                .foregroundStyle(Color.white.opacity(0.45))
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $settings.isOCRMenuBarPinned)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            .tint(.cyan)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5.5)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.05)))
+
                     // Interactive Pet Toggle
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 1) {

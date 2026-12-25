@@ -107,6 +107,7 @@ final class AppState: ObservableObject {
     let studyVeilManager: StudyVeilManager
     let keepAwakeManager: KeepAwakeManager
     let ocrManager: QuickOCRManager
+    let ocrMenuBarController: OCRMenuBarController
 
     var onRequestQuit: (() -> Void)?
     var onTextFocusReleased: (() -> Void)?
@@ -127,7 +128,17 @@ final class AppState: ObservableObject {
         self.hudMonitor = SystemHUDMonitor()
         self.studyVeilManager = StudyVeilManager()
         self.keepAwakeManager = KeepAwakeManager()
-        self.ocrManager = QuickOCRManager()
+        let ocrManager = QuickOCRManager()
+        self.ocrManager = ocrManager
+        self.ocrMenuBarController = OCRMenuBarController(ocrManager: ocrManager, settings: self.settings)
+
+        self.ocrManager.onTextCopied = { [weak self] text in
+            self?.clipboardManager.recordCopiedText(text)
+        }
+
+        self.settings.onOCRMenuBarSettingChanged = { [weak self] in
+            self?.ocrMenuBarController.syncVisibility()
+        }
 
         self.statsMonitor.onChargerPluggedIn = { [weak self] in
             self?.petEngine.notifyChargerPluggedIn()
@@ -251,6 +262,7 @@ final class AppState: ObservableObject {
         petEngine.setPaused(true)
         keepAwakeManager.deactivate()
         studyVeilManager.hide()
+        ocrMenuBarController.teardown()
     }
 
     func quitApp() {

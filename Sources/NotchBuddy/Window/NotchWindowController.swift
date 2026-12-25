@@ -185,7 +185,12 @@ final class NotchWindowController {
         }
 
         appState.ocrManager.onRequestCollapseNotch = { [weak self] in
-            self?.collapseNow()
+            guard let self else { return false }
+            let wasExpanded = self.appState.isExpanded
+            if wasExpanded {
+                self.collapseNow()
+            }
+            return wasExpanded
         }
 
         appState.settings.onHotkeySettingChanged = { [weak self] in

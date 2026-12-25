@@ -90,6 +90,7 @@ final class NotchSettings: ObservableObject {
         static let isInteractivePet = "NotchBuddy.isInteractivePet"
         static let petColorHex = "NotchBuddy.petColorHex"
         static let isGlobalHotkeyEnabled = "NotchBuddy.isGlobalHotkeyEnabled"
+        static let isOCRMenuBarPinned = "NotchBuddy.isOCRMenuBarPinned"
     }
 
     @Published var hoverDelay: Double {
@@ -151,11 +152,19 @@ final class NotchSettings: ObservableObject {
         }
     }
 
+    @Published var isOCRMenuBarPinned: Bool {
+        didSet {
+            UserDefaults.standard.set(isOCRMenuBarPinned, forKey: Keys.isOCRMenuBarPinned)
+            onOCRMenuBarSettingChanged?()
+        }
+    }
+
     @Published var launchAtLogin: Bool = false
 
     var onDisplaySettingsChanged: (() -> Void)?
     var onPetSettingsChanged: (() -> Void)?
     var onHotkeySettingChanged: (() -> Void)?
+    var onOCRMenuBarSettingChanged: (() -> Void)?
 
     func setLaunchAtLogin(_ enabled: Bool) {
         do {
@@ -219,6 +228,12 @@ final class NotchSettings: ObservableObject {
             self.isGlobalHotkeyEnabled = defaults.bool(forKey: Keys.isGlobalHotkeyEnabled)
         } else {
             self.isGlobalHotkeyEnabled = true
+        }
+
+        if defaults.object(forKey: Keys.isOCRMenuBarPinned) != nil {
+            self.isOCRMenuBarPinned = defaults.bool(forKey: Keys.isOCRMenuBarPinned)
+        } else {
+            self.isOCRMenuBarPinned = true
         }
 
         self.launchAtLogin = (SMAppService.mainApp.status == .enabled)

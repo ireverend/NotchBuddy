@@ -2,14 +2,27 @@ import AppKit
 import Foundation
 import Vision
 
+enum QuickOCRFeedback: Equatable {
+    case idle
+    case copied
+    case noText
+    case failed
+}
+
 /// Captures an interactive screen region via `/usr/sbin/screencapture -i -x` and extracts text offline
 /// using Apple's Vision framework (`VNRecognizeTextRequest`, `.accurate`), copying directly to clipboard.
 @MainActor
 final class QuickOCRManager: ObservableObject {
     @Published private(set) var isCapturing: Bool = false
     @Published private(set) var toastMessage: String?
+    @Published private(set) var lastExtractedText: String?
 
-    var onRequestCollapseNotch: (() -> Void)?
+    /// Collapses the notch if currently expanded and returns `true` when a collapse animation was triggered.
+    var onRequestCollapseNotch: (() -> Bool)?
+    /// Called immediately after OCR text is copied to `NSPasteboard.general` so Clipboard History stays in sync.
+    var onTextCopied: ((String) -> Void)?
+    /// Called whenever OCR feedback changes (used by the menu bar status item to flash a checkmark / "Copied" badge).
+    var onFeedbackChanged: ((QuickOCRFeedback) -> Void)?
 
     private let workQueue = DispatchQueue(label: "com.ireverend.notchbuddy.ocr", qos: .userInitiated)
     private var toastResetWorkItem: DispatchWorkItem?
@@ -21,12 +34,29 @@ final class QuickOCRManager: ObservableObject {
     func startInteractiveCapture() {
         guard !isCapturing else { return }
         isCapturing = true
-        onRequestCollapseNotch?()
+        let didCollapseNotch = onRequestCollapseNotch?() ?? false
 
-        // Wait briefly for the notch collapse animation so the notch isn't captured in the screenshot
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
-            self?.runCaptureAndOCR()
+        if didCollapseNotch {
+            // Wait briefly for the notch collapse animation so the notch isn't captured in the screenshot
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
+                self?.runCaptureAndOCR()
+            }
+        } else {
+            runCaptureAndOCR()
         }
+    }
+
+    func copyLastResult() {
+        guard let text = lastExtractedText, !text.isEmpty else { return }
+        writeToClipboard(text)
+        finishWithToast("Text Copied", feedback: .copied)
+    }
+
+    private func writeToClipboard(_ text: String) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+        onTextCopied?(text)
     }
 
     private func runCaptureAndOCR() {
@@ -47,7 +77,7 @@ final class QuickOCRManager: ObservableObject {
                 process.waitUntilExit()
             } catch {
                 Task { @MainActor [weak self] in
-                    self?.finishWithToast("Capture failed")
+                    self?.finishWithToast("Capture failed", feedback: .failed)
                 }
                 return
             }
@@ -66,25 +96,26 @@ final class QuickOCRManager: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if let text = extracted, !text.isEmpty {
-                    let pb = NSPasteboard.general
-                    pb.clearContents()
-                    pb.setString(text, forType: .string)
-                    self.finishWithToast("Text Copied")
+                    self.lastExtractedText = text
+                    self.writeToClipboard(text)
+                    self.finishWithToast("Text Copied", feedback: .copied)
                 } else {
-                    self.finishWithToast("No Text Found")
+                    self.finishWithToast("No Text Found", feedback: .noText)
                 }
             }
         }
     }
 
-    private func finishWithToast(_ message: String) {
+    private func finishWithToast(_ message: String, feedback: QuickOCRFeedback) {
         isCapturing = false
         toastResetWorkItem?.cancel()
         toastMessage = message
+        onFeedbackChanged?(feedback)
 
         let work = DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
                 self?.toastMessage = nil
+                self?.onFeedbackChanged?(.idle)
             }
         }
         toastResetWorkItem = work

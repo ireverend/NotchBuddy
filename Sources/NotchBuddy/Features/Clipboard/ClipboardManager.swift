@@ -69,6 +69,11 @@ final class ClipboardManager: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
+    func recordCopiedText(_ text: String) {
+        lastChangeCount = NSPasteboard.general.changeCount
+        recordSnippet(text)
+    }
+
     func remove(_ item: ClipboardItem) {
         items.removeAll { $0.id == item.id }
     }
